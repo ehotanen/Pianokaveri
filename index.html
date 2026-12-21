@@ -33,8 +33,6 @@ select{background:var(--deep);padding:0 12px;font-weight:600;font-size:16px;flex
 .modes{display:flex;background:var(--deep);border-radius:8px}
 .modes button{background:none;padding:0 13px;font-weight:600}
 .modes [aria-pressed=true]{background:var(--ivory);color:var(--lacquer)}
-#full{background:var(--deep);width:48px;display:grid;place-items:center;padding:0}
-#go[hidden]+#full{margin-left:auto}
 #go{background:var(--mint);color:#06281f;font-weight:700;padding:0 24px;margin-left:auto}
 @media(max-width:560px){h1{font-size:26px;flex:1 0 100%}select{flex:1}.modes{order:3;flex:1 0 100%}.modes button{flex:1;padding:0 4px;font-size:15px}}
 </style>
@@ -45,12 +43,10 @@ select{background:var(--deep);padding:0 12px;font-weight:600;font-size:16px;flex
     <button data-m="demo">Kuuntele</button><button data-m="wait">Odottaa</button><button data-m="tempo">Tempossa</button><button data-m="free">Vapaa</button>
   </div>
   <button id="go">Aloita</button>
-  <button id="full" aria-label="Koko näyttö" title="Koko näyttö"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path id="fp" d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg></button>
 </header>
 
 <style>
 .ear{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;background:var(--deep);padding:8px 16px}
-.ear select{background:var(--felt);max-width:200px}
 .ear button{background:var(--ivory);color:var(--lacquer);padding:0 16px;font-weight:700}
 .ear button[aria-pressed=true]{background:var(--mint)}
 #heard{font:400 36px/1 Marcellus,Georgia,serif;width:88px;text-align:center}
@@ -65,7 +61,6 @@ select{background:var(--deep);padding:0 12px;font-weight:600;font-size:16px;flex
 <section class="ear" aria-label="Tunnistettu soitto">
   <button id="mic" aria-pressed="false">Kuuntele pianoa</button>
   <button id="midi" aria-pressed="false">Yhdistä MIDI</button>
-  <select id="dev" aria-label="Mikrofoni" hidden></select>
   <div id="heard" aria-live="off">–</div>
   <div><div id="meter"><i></i></div><div id="cents">Mikki pois</div></div>
   <div id="log" aria-label="Viimeksi soitetut nuotit"></div>
@@ -106,128 +101,46 @@ input{accent-color:var(--mint)}input[type=checkbox]{width:20px;height:20px}input
   <label title="Hyväksy oikea sävel missä tahansa oktaavissa"><input type="checkbox" id="oct" checked>Mikki: mikä tahansa oktaavi käy</label>
   <label><input type="checkbox" id="phones">Käytän kuulokkeita</label>
   <label>Mikin herkkyys <input type="range" id="sens" min="1" max="10" value="6"></label>
-  <label><input type="checkbox" id="auto" checked>Sovita pianon vireeseen</label>
-  <label id="a4l">Viritys A = <input type="range" id="a4" min="425" max="450" value="440"><output id="av"></output></label>
+  <label>Viritys A = <input type="range" id="a4" min="425" max="450" value="440"><output id="av"></output></label>
 </footer>
 
 <script>
-/* Sävelen tunnistus. 1) Taustakohina opitaan ja kynnys asettuu sen mukaan, joten hiljainenkin mikki käy.
-   2) Isku havaitaan taajuuskaistojen noususta. 3) Sävel päätellään kahdella tavalla: YIN-jaksonmittauksella ja
-   vertaamalla spektriä juuri ennen iskua ja sen jälkeen. 4) Kappaleen odottama sävel tarkistetaan erikseen. */
+/* Sävelen tunnistus: YIN-menetelmä + iskun (attack) havaitseminen, jotta myös toistetut sävelet erottuvat. */
 class NoteDetector{
-  /* on(midi, sentit, osuma, vahvuus), off(midi). expected = sävelet, joita kappale juuri nyt odottaa. */
-  constructor(on,off){
-    this.v2=true;this.on=on;this.off=off;this.a4=440;this.sens=1;this.auto=true;this.anyOct=false;this.expected=[];
-    this.N=8192;this.S=2048;this.tuneX=0;this.tuneY=0;this.tuneN=0;this.reset();
-  }
-  reset(){this.cur=null;this.hist=[];this.noise=null;this.mins=[];this.on0=-9;this.done=true;this.armed=true;this.peak=0;this.votes={};this.pre=null;this.preQ=[];this.quiet=0;this.lastOn=-9;this.st=null;this.sn=0}
-  get tune(){return this.auto&&this.tuneN>=4?Math.atan2(this.tuneY,this.tuneX)*50/Math.PI:0}
-  init(sr){
-    if(this.sr===sr)return;this.sr=sr;const N=this.N,S=this.S;
-    this.re=new Float32Array(N);this.im=new Float32Array(N);this.wl=new Float32Array(N);this.ws=new Float32Array(S);
-    /* Epäsymmetrinen ikkuna painottaa tuoreinta ääntä. */
-    const p=N*.8;for(let i=0;i<N;i++)this.wl[i]=i<p?.5-.5*Math.cos(Math.PI*i/p):.5+.5*Math.cos(Math.PI*(i-p)/(N-p));
-    for(let i=0;i<S;i++)this.ws[i]=.5-.5*Math.cos(2*Math.PI*i/S);
-    this.cos=new Float32Array(N/2);this.sin=new Float32Array(N/2);for(let i=0;i<N/2;i++){this.cos[i]=Math.cos(2*Math.PI*i/N);this.sin[i]=Math.sin(2*Math.PI*i/N)}
-    this.bands=[];const df=sr/S;for(let f=110;f<5200;f*=2**(1/4))this.bands.push([Math.max(2,Math.round(f/df)),Math.max(Math.round(f/df)+1,Math.round(f*2**(1/4)/df))]);
-  }
-  fft(n){
-    const re=this.re,im=this.im,st0=this.N/n;
-    for(let i=1,j=0;i<n;i++){let b=n>>1;for(;j&b;b>>=1)j^=b;j^=b;if(i<j){const a=re[i];re[i]=re[j];re[j]=a}}
-    for(let l=2;l<=n;l<<=1){const h=l>>1,st=n/l*st0;for(let i=0;i<n;i+=l)for(let k=0,w=0;k<h;k++,w+=st){const c=this.cos[w],s=-this.sin[w],a=i+k,b=a+h,xr=re[b]*c-im[b]*s,xi=re[b]*s+im[b]*c;re[b]=re[a]-xr;im[b]=im[a]-xi;re[a]+=xr;im[a]+=xi}}
-  }
-  spec(x,n,w){
-    const re=this.re,im=this.im,o=x.length-n,M=new Float32Array(n/2);
-    for(let i=0;i<n;i++){re[i]=x[o+i]*w[i];im[i]=0}this.fft(n);
-    for(let i=0;i<n/2;i++)M[i]=Math.sqrt(re[i]*re[i]+im[i]*im[i])*4/n;return M;
-  }
-  yin(x){
-    /* Puolitettu näytetaajuus: neljä kertaa kevyempi, riittävän tarkka. */
-    const n2=x.length>>1,z=this.z||(this.z=new Float32Array(n2)),from=Math.max(0,n2-2600);for(let i=from;i<n2;i++)z[i]=(x[2*i]+x[2*i+1])/2;x=z;
-    const sr=this.sr/2,hi=Math.floor(sr/60),lo=Math.max(2,Math.floor(sr/2400)),W=850,o=x.length-W-hi,d=this.d||(this.d=new Float32Array(hi+2));
-    let sum=0,best=-1,bv=9;d[0]=1;
+  constructor(on,off){this.on=on;this.off=off;this.a4=440;this.gate=.006;this.reset()}
+  reset(){this.cur=null;this.cand=null;this.n=0;this.floor=0;this.att=-9;this.lastOn=-9;this.quiet=0;this.rise=0}
+  yin(x,sr){
+    const hi=Math.min(Math.floor(sr/75),x.length>>2),lo=Math.floor(sr/2300),W=Math.min(2048,x.length-hi),o=x.length-W-hi;
+    const d=this.d&&this.d.length===hi+1?this.d:(this.d=new Float32Array(hi+1));
+    let sum=0,best=-1;d[0]=1;
     for(let t=1;t<=hi;t++){let s=0;for(let i=o,e=o+W;i<e;i++){const q=x[i]-x[i+t];s+=q*q}sum+=s;d[t]=sum?s*t/sum:1}
-    let mn=9;for(let t=lo;t<hi;t++)if(d[t]<mn)mn=d[t];
-    const th=Math.max(.08,Math.min(.4,mn+.08));
-    for(let t=lo;t<hi;t++)if(d[t]<th){while(t+1<hi&&d[t+1]<d[t])t++;best=t;bv=d[t];break}
-    if(best<2)return null;
+    for(let t=lo;t<hi;t++)if(d[t]<.14){while(t+1<hi&&d[t+1]<d[t])t++;best=t;break}
+    if(best<1)return null;
     const a=d[best-1],b=d[best],c=d[best+1],k=a+c-2*b;
-    return{f:sr/(best+(k?(a-c)/(2*k):0)),v:bv};
-  }
-  /* Kuinka paljon uutta ääntä iskun jälkeen tuli kunkin sävelen osasäveliin. */
-  salience(P){
-    const df=this.sr/this.N,Q=this.pre,base=this.a4*2**(this.tune/1200),D=this.D||(this.D=new Float32Array(this.N/2));let mx=0,mp=0;
-    for(let i=3;i<D.length;i++){D[i]=Math.max(0,P[i]-(Q?Q[i]*1.05:0));if(D[i]>mx)mx=D[i];if(P[i]>mp)mp=P[i]}
-    const amp=f=>{const a=Math.floor(f*.982/df),b=Math.ceil(f*1.02/df);let m=0,k=-1;for(let i=a;i<=b&&i<D.length-1;i++)if(D[i]>m){m=D[i];k=i}return k>0&&D[k]>=D[k-1]&&D[k]>=D[k+1]?m:m*.3};
-    const R={mx,fresh:mx/(mp||1),s:{},h1:{}};
-    for(let m=36;m<=98;m++){
-      const f=base*2**((m-69)/12);let s=0,odd=0,ev=0,w=1;
-      for(let h=1;h<=8;h++,w*=.84){const hf=f*h*Math.sqrt(1+.0003*h*h);if(hf>6000)break;const v=Math.sqrt(amp(hf)/(mx||1));s+=w*v;if(h===1)R.h1[m]=v;if(h&1)odd+=v*w;else ev+=v*w}
-      /* Alemman oktaavin haamu: parittomat osasävelet puuttuvat. */
-      if(odd<ev*.7)s*=.35+.65*odd/(ev*.7);
-      R.s[m]=s*(.55+.45*Math.min(1,R.h1[m]*2));
-    }
-    return R;
+    return{f:sr/(best+(k?(a-c)/(2*k):0)),clear:1-b};
   }
   process(x,sr,now){
-    this.init(sr);const r={rms:0,midi:null,cents:0,gate:0,active:false};
-    const M=this.spec(x,this.S,this.ws);
-    let e=0;const E=this.bands.map(([a,b])=>{let s=0;for(let i=a;i<b;i++)s+=M[i]*M[i];e+=s;return s});
-    const lvl=Math.sqrt(e);r.rms=lvl;
-    /* Taustakohinan taso opitaan jatkuvasti hiljaisimmista hetkistä. */
-    this.mins.push([now,lvl,E]);while(this.mins.length>2&&now-this.mins[0][0]>5)this.mins.shift();
-    if(!this.nT||now-this.nT>.25||now<this.nT){this.nT=now;const q=[...this.mins].sort((a,b)=>a[1]-b[1]).slice(0,Math.max(3,this.mins.length>>4));
-      const n=q[q.length>>1][1],nb=E.map((_,i)=>q.reduce((s,z)=>s+z[2][i],0)/q.length);
-      /* Pitkään soiva sävel ei saa nostaa kohinatasoa nopeasti. */
-      if(this.noise===null||n<this.noise*1.15||this.mins.length<40){this.noise=n;this.nb=nb}else{this.noise*=1.02;this.nb=this.nb.map((v,i)=>Math.max(v,Math.min(nb[i],v*1.05)))}}
-    const gate=Math.max(6e-5,this.noise*1.5)/this.sens;r.gate=gate;r.active=lvl>gate;
-    const L=E.map((v,i)=>Math.log(v+this.nb[i]*6/this.sens+1e-10+e*2e-5));
-    let ref=null;for(let i=this.hist.length-1;i>=0;i--)if(now-this.hist[i][0]>=.04){ref=this.hist[i];break}
-    let flux=0;if(ref)for(let i=0;i<L.length;i++)flux+=Math.max(0,Math.min(3,L[i]-ref[1][i])-.12);flux/=L.length;
-    this.hist.push([now,L,lvl]);while(this.hist.length&&now-this.hist[0][0]>.4)this.hist.shift();
-    const P=this.spec(x,this.N,this.wl);
-    this.preQ.push([now,P]);while(this.preQ.length>2&&now-this.preQ[1][0]>=.03)this.preQ.shift();
-    if(flux<this.peak*.5||flux<.08)this.armed=true;
-    this.peak=Math.max(flux,this.peak*.93);
-    if(this.armed&&flux>.17/Math.sqrt(this.sens)&&lvl>gate&&now-this.on0>.085){
-      this.on0=now;this.armed=false;this.done=false;this.peak=flux;this.votes={};this.exV=0;this.pre=this.preQ[0][1];this.str=flux;
+    let s=0;const n=1024;for(let i=x.length-n;i<x.length;i++)s+=x[i]*x[i];
+    const rms=Math.sqrt(s/n),r={rms,midi:null,cents:0};
+    if(rms<this.gate){
+      this.floor=rms;this.cand=null;this.n=0;
+      if(this.cur!==null&&++this.quiet>4){this.off(this.cur);this.cur=null}
+      return r;
     }
-    if(lvl<gate){if(this.cur!==null&&++this.quiet>5){this.off(this.cur);this.cur=null}if(this.done)return r}else this.quiet=0;
-    const y=lvl>gate*.8?this.yin(x):null,raw=y?69+12*Math.log2(y.f/this.a4):null,adj=y?raw-this.tune/100:null,q=y?Math.round(adj):null;
-    if(y&&y.v<.3){r.midi=q;r.cents=Math.round((adj-q)*100)}
-    const age=now-this.on0;
-    if(!this.done&&age>.035){
-      const ok=y&&y.v<.3&&q>=33&&q<=100;
-      if(ok)this.votes[q]=(this.votes[q]||0)+(1-y.v)*(age>.06?1.5:.6);
-      const sure0=ok&&y.v<.12&&this.votes[q]>2.2;
-      const R=this.salience(P);/* Heikko muutos (huojunta, vaimennin) ei ole uusi isku. */
-      if(R.fresh<(this.str<.3?.3:.2)){if(age>.24)this.done=true;return r}const sure=sure0;let bm=null,bs=0;for(const m in R.s)if(R.s[m]>bs){bs=R.s[m];bm=+m}
-      const near=(a,b)=>this.anyOct?Math.abs(((a-b)%12+18)%12-6)<.62:Math.abs(a-b)<.62;
-      /* 1) Odotettu sävel: vahvista se suoraan uudesta äänestä, vaikka muita säveliä soisi alla. */
-      for(const x0 of this.expected){
-        const c=this.anyOct?[x0-12,x0,x0+12,x0-24,x0+24].filter(m=>m>=36&&m<=98):[x0];
-        if(ok&&this.votes[q]>2&&near(adj,x0)&&(R.s[q]||0)>bs*.45)return this.emit(x0,q,adj,true,now,r,y);
-        if(age>.055&&!(sure&&(R.s[q]||0)>bs*.8))for(const m of c){const s=R.s[m];if(s>bs*.65&&s>1.05&&R.h1[m]>.3&&s>1.25*Math.max(R.s[m-1]||0,R.s[m+1]||0)){this.exV=(this.exV||0)+1;if(this.exV>1)return this.emit(x0,m,null,true,now,r,y);break}}
-      }
-      /* 2) Muuten vahvin sävel. */
-      let v=null;for(const m in this.votes)if(v===null||this.votes[m]>this.votes[v])v=+m;
-      const wait=this.expected.length?.1:.06;
-      if(age>wait){
-        if(v!==null&&this.votes[v]>2.2&&(R.s[v]||0)>bs*.6)return this.emit(v,v,q===v?adj:null,false,now,r,y);
-        if(age>.12&&bm!==null&&bs>1.1&&R.h1[bm]>.25)return this.emit(bm,bm,q===bm?adj:null,false,now,r,y);
-      }
-      if(age>.24)this.done=true;
-    }else if(this.done&&y&&y.v<.1&&lvl>gate*1.5){
-      /* Pehmeä aluke (laulu, viulu, hidas isku): vakaa uusi sävel, jonka voimakkuus nousee. */
-      if(q===this.st)this.sn+=now-this.sT;else{this.st=q;this.sn=0;this.sL=lvl}this.sT=now;
-      if(q!==this.cur&&this.sn>.16&&lvl>this.sL*1.25&&now-this.lastOn>.3)return this.emit(q,q,adj,this.expected.includes(q),now,r,y);
-    }else{this.st=null}
+    this.quiet=0;
+    if(now-this.att<.12)this.floor=rms;
+    else if(rms>Math.max(this.floor*1.45,this.gate*1.2)){if(++this.rise>1||this.cur===null){this.att=now;this.floor=rms;this.rise=0;this.cand=null;this.n=0}}
+    else{this.rise=0;this.floor=rms<this.floor?rms:this.floor+(rms-this.floor)*.02}
+    const p=this.yin(x,sr);if(!p)return r;
+    const m=69+12*Math.log2(p.f/this.a4),q=Math.round(m);r.midi=q;r.cents=Math.round((m-q)*100);
+    if(q===this.cand)this.n++;else{this.cand=q;this.n=1}
+    const fresh=this.att>this.lastOn&&now-this.att<.5;
+    /* Uusi isku: odota hetki, että edellinen sävel poistuu tarkasteluikkunasta. */
+    if((fresh&&this.n>=3&&now-this.att>.05)||(q!==this.cur&&this.n>=9)){
+      if(this.cur!==null)this.off(this.cur);
+      this.cur=q;this.lastOn=now;this.on(q,r.cents);
+    }
     return r;
-  }
-  emit(m,heard,adj,hit,now,r,y){
-    this.done=true;this.exV=0;this.st=null;if(this.cur!==null)this.off(this.cur);this.cur=heard;this.lastOn=now;
-    let c=0;if(adj!==null&&y&&y.v<.15){const raw=adj+this.tune/100;c=Math.round((adj-heard)*100);const a=(raw-Math.round(raw))*2*Math.PI;this.tuneX=this.tuneX*.92+Math.cos(a);this.tuneY=this.tuneY*.92+Math.sin(a);if(Math.hypot(this.tuneX,this.tuneY)>.8*Math.min(12.5,this.tuneN+1)*.8)this.tuneN++}
-    this.on(heard,c,hit);r.midi=heard;r.cents=c;return r;
   }
 }
 </script>
@@ -253,13 +166,13 @@ for(const s of SONGS){let t=0;s.notes=s.n.split(' ').map(x=>{const[,a,o,d]=x.mat
 let mode='wait',store={};
 try{store=JSON.parse(localStorage.pianokaveri||'{}')}catch(e){}
 $('song').innerHTML=SONGS.map((s,i)=>`<option value="${i}">${s.t}</option>`).join('');
-const FIELDS=['song','tempo','acc','names','oct','phones','sens','a4','auto'];
+const FIELDS=['song','tempo','acc','names','oct','phones','sens','a4'];
 for(const f of FIELDS)if(f in store){const e=$(f);e.type==='checkbox'?e.checked=store[f]:e.value=store[f]}
 if(!SONGS[$('song').value])$('song').value=0;
 if(['demo','wait','tempo','free'].includes(store.mode))mode=store.mode;
-const save=()=>{const o={mode,dev:store.dev};for(const f of FIELDS)o[f]=$(f).type==='checkbox'?$(f).checked:$(f).value;try{localStorage.pianokaveri=JSON.stringify(o)}catch(e){}};
-const det=new NoteDetector((m,c,hit)=>input(m,true,'mic',hit),m=>input(m,false,'mic'));
-const apply=()=>{$('tv').textContent=$('tempo').value+' %';$('av').textContent=$('a4').value+' Hz';document.body.classList.toggle('nonames',!$('names').checked);det.a4=+$('a4').value;det.sens=1.3**(+$('sens').value-6);det.auto=$('auto').checked;$('a4l').hidden=det.auto;if(det.auto)det.a4=440;det.anyOct=$('oct').checked};
+const save=()=>{const o={mode};for(const f of FIELDS)o[f]=$(f).type==='checkbox'?$(f).checked:$(f).value;try{localStorage.pianokaveri=JSON.stringify(o)}catch(e){}};
+const det=new NoteDetector((m,c)=>input(m,true,'mic'),m=>input(m,false,'mic'));
+const apply=()=>{$('tv').textContent=$('tempo').value+' %';$('av').textContent=$('a4').value+' Hz';document.body.classList.toggle('nonames',!$('names').checked);det.a4=+$('a4').value;det.gate=.04*Math.pow(.68,+$('sens').value)};
 const say=t=>{$('msg').textContent=t;$('msg').hidden=!t};
 
 /* ---------- ääni ---------- */
@@ -311,18 +224,16 @@ function finish(){run=false;$('go').textContent='Aloita';mark(null);if(mode==='d
   $('done').hidden=false}
 const same=(a,b,src)=>src==='mic'&&$('oct').checked?(a-b)%12===0:a===b;
 
-let lastHit=[0,-9e9];
-function input(m,down,src,hit){
+function input(m,down,src){
   if(src==='mic'&&mode==='demo'&&run)return;
   let shown=fold(m),id=src+m;
   if(!down){const v=voices.get(id);if(v){v.v?.stop();voices.delete(id);if(![...voices.values()].some(o=>o.k===v.k))els[v.k]?.classList.remove('down','bad');if(v.f)v.f.end=performance.now()}return}
   let res='';
   if(run&&mode==='wait'){
     const e=song.notes[idx];
-    if(e&&(hit||same(m,e.m,src))){lastHit=[e.m,performance.now()];res='ok';shown=e.m;hits[idx]=1;good++;idx++;waited=false}else if(src==='mic'&&(m-lastHit[0])%12===0&&performance.now()-lastHit[1]<700)return; /* edellisen sävelen jälkisointi */
-    else{res='no';bad++}
+    if(e&&same(m,e.m,src)){res='ok';shown=e.m;hits[idx]=1;good++;idx++;waited=false}else{res='no';bad++}
   }else if(run&&mode==='tempo'){
-    const spb=60/(song.bpm*$('tempo').value/100),b=beat-(src==='mic'?.1/spb:0);let bi=-1,bd=Math.max(.3/spb,.4);
+    const spb=60/(song.bpm*$('tempo').value/100),b=beat-(src==='mic'?.09/spb:0);let bi=-1,bd=Math.max(.3/spb,.4);
     song.notes.forEach((e,i)=>{const d=Math.abs(e.t-b);if(!hits[i]&&same(m,e.m,src)&&d<bd){bd=d;bi=i}});
     if(bi>=0){res='ok';hits[bi]=1;good++;shown=song.notes[bi].m}else res='no';
   }
@@ -357,7 +268,7 @@ function draw(now){
 function box(x,y,w,h){cx.beginPath();cx.roundRect?cx.roundRect(x,y,w,h,Math.min(6,h/2)):cx.rect(x,y,w,h);cx.fill()}
 
 function tick(now){
-  const dt=Math.min((now-last)/1000,.1);last=now;if(micOn&&mc)listen();
+  const dt=Math.min((now-last)/1000,.1);last=now;if(micOn)listen(now/1000);
   if(run){
     const rate=song.bpm*$('tempo').value/6000,prev=beat;
     if(mode==='wait'){
@@ -391,63 +302,25 @@ setInterval(awake,2000);
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&ac&&ac.state!=='running')ac.resume();awake()});
 
 /* ---------- mikrofoni ---------- */
-let micOn=false,stream,an,buf,src,mc,t0=0,sil=0,plain=false,heardAny=false;
-function expect(){
-  if(!run)return[];
-  if(mode==='wait')return song.notes[idx]?[song.notes[idx].m]:[];
-  if(mode!=='tempo')return[];
-  const w=Math.max(.3*song.bpm*$('tempo').value/6000,.4),b=beat-.1*song.bpm*$('tempo').value/6000;
-  return[...new Set(song.notes.filter((e,i)=>!hits[i]&&Math.abs(e.t-b)<w).map(e=>e.m))];
+let micOn=false,stream,an,buf,src;
+function listen(t){
+  an.getFloatTimeDomainData(buf);const r=det.process(buf,ac.sampleRate,t);
+  $('meter').firstChild.style.transform=`scaleX(${Math.min(1,Math.sqrt(r.rms*4))})`;
+  $('cents').textContent=r.midi===null?(r.rms<det.gate?'Kuuntelen':'Epäselvä ääni'):Math.abs(r.cents)<=12?'Vireessä':(r.cents>0?'+':'−')+Math.abs(r.cents)+' senttiä';
 }
-function listen(){
-  if(mc.state!=='running'){mc.resume();return}
-  const t=mc.currentTime;if(!t0)t0=t;
-  an.getFloatTimeDomainData(buf);
-  let pk=0;for(let i=buf.length-1024;i<buf.length;i++)pk=Math.max(pk,Math.abs(buf[i]));
-  if(pk>1e-6)sil=t;
-  else if(t-Math.max(sil,t0)>2.5){sil=t;
-    if(!plain){plain=true;micOpen().catch(()=>micOff())} /* jotkin laitteet vaativat oletusasetukset */
-    else say('Mikrofonista ei tule ääntä. Tarkista, ettei mikki ole mykistetty tai toisen sovelluksen käytössä, ja kokeile toista mikkiä.');return}
-  if(t-t0<.5)return; /* laitteen käynnistysnapsahdus */
-  det.expected=expect();const r=det.process(buf,mc.sampleRate,t);
-  $('meter').firstChild.style.transform=`scaleX(${Math.max(0,Math.min(1,Math.log10(r.rms/(r.gate*.6)+1e-9)/2.2))})`;
-  $('cents').textContent=!r.active?'Kuuntelen':r.midi===null?'Kuulen ääntä':Math.abs(r.cents)<=12?'Vireessä':(r.cents>0?'+':'−')+Math.abs(r.cents)+' senttiä';
-}
-async function micOpen(){
-  stream?.getTracks().forEach(t=>{t.onended=null;t.stop()});src?.disconnect();
-  try{if(navigator.audioSession)navigator.audioSession.type='play-and-record'}catch(e){}
-  const want=$('dev').value||store.dev,a=plain?{}:{echoCancellation:false,noiseSuppression:false,autoGainControl:false};if(want)a.deviceId={ideal:want};
-  stream=await navigator.mediaDevices.getUserMedia({audio:Object.keys(a).length?a:true});
-  /* Oma äänikonteksti vasta luvan jälkeen: iPad vaihtaa näytetaajuutta, kun mikki avataan. */
-  if(mc)mc.close();mc=new(window.AudioContext||window.webkitAudioContext)();await Promise.race([mc.resume(),new Promise(r=>setTimeout(r,600))]);
-  src=mc.createMediaStreamSource(stream);an=mc.createAnalyser();an.fftSize=8192;buf=new Float32Array(8192);
-  /* Safari käsittelee äänen vain, jos ketju päättyy kaiuttimeen; voimakkuus on nolla. */
-  const g=mc.createGain();g.gain.value=0;src.connect(an);an.connect(g);g.connect(mc.destination);
-  det.reset();t0=sil=0;micOn=true;stream.getTracks()[0].onended=()=>{micOff();say('Mikrofoni katkesi. Paina Kuuntele pianoa uudelleen.')};
-  const l=(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==='audioinput'&&d.deviceId),id=stream.getTracks()[0].getSettings().deviceId;
-  $('dev').replaceChildren(...l.map((d,i)=>new Option(d.label||'Mikrofoni '+(i+1),d.deviceId,false,d.deviceId===id)));$('dev').hidden=l.length<2;
-}
-function micOff(){micOn=false;stream?.getTracks().forEach(t=>{t.onended=null;t.stop()});src?.disconnect();mc?.close();mc=null;try{if(navigator.audioSession)navigator.audioSession.type='auto'}catch(e){}
-  if(det.cur!==null)input(det.cur,false,'mic');det.reset();$('dev').hidden=true;$('mic').setAttribute('aria-pressed',false);$('mic').textContent='Kuuntele pianoa';$('cents').textContent='Mikki pois';$('meter').firstChild.style.transform='scaleX(0)'}
-$('dev').onchange=()=>{store.dev=$('dev').value;save();$('dev').blur();plain=false;micOpen().catch(()=>{micOff();say('Valittua mikrofonia ei saatu käyttöön.')})};
+function micOff(){micOn=false;stream?.getTracks().forEach(t=>t.stop());src?.disconnect();if(det.cur!==null)input(det.cur,false,'mic');det.reset();$('mic').setAttribute('aria-pressed',false);$('mic').textContent='Kuuntele pianoa';$('cents').textContent='Mikki pois';$('meter').firstChild.style.transform='scaleX(0)'}
 $('mic').onclick=async()=>{
   if(micOn){micOff();say('');return}
-  audio();$('mic').disabled=true;
+  audio();
   try{
     if(!navigator.mediaDevices?.getUserMedia)throw{name:'none'};
-    plain=false;await micOpen();
+    stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
+    src=ac.createMediaStreamSource(stream);an=ac.createAnalyser();an.fftSize=4096;buf=new Float32Array(4096);src.connect(an);det.reset();micOn=true;
+    stream.getTracks()[0].onended=micOff;
     $('mic').setAttribute('aria-pressed',true);$('mic').textContent='Lopeta kuuntelu';
-    say($('phones').checked?'':'Kuuntelen. Sovelluksen omat äänet ovat pois, jotta mikki kuulee vain sinut. Palkin pitäisi liikkua, kun soitat.');
-  }catch(e){if(micOn)micOff();say(self!==top?'Esikatselu estää mikrofonin. Avaa sovellus omassa osoitteessaan.':!isSecureContext?'Mikrofoni vaatii https-osoitteen.':e.name==='NotFoundError'?'Mikrofonia ei löytynyt. Tarkista, että se on kytketty.':e.name==='NotAllowedError'?'Selain ei saanut lupaa mikrofoniin. Salli se selaimen sivustoasetuksista ja yritä uudelleen.':'Mikrofonia ei saatu käyttöön. Sulje muut mikkiä käyttävät sovellukset ja yritä uudelleen.')}
-  $('mic').disabled=false;
+    say($('phones').checked?'':'Kuuntelen. Soita yksi sävel kerrallaan. Sovelluksen omat äänet ovat pois, jotta mikki kuulee vain sinut.');
+  }catch(e){say(self!==top?'Esikatselu estää mikrofonin. Lataa tiedosto ja avaa se selaimessa, esimerkiksi Chromessa.':e.name==='NotFoundError'?'Mikrofonia ei löytynyt. Tarkista, että se on kytketty.':e.name==='NotAllowedError'?'Selain ei saanut lupaa mikrofoniin. Salli se osoiterivin kuvakkeesta ja yritä uudelleen.':'Mikrofonia ei saatu käyttöön tässä selaimessa. Kokeile Chromea tietokoneella.')}
 };
-/* ---------- koko näyttö ---------- */
-const root=document.documentElement,fsEl=()=>document.fullscreenElement||document.webkitFullscreenElement,fsGo=root.requestFullscreen||root.webkitRequestFullscreen;
-$('full').hidden=!fsGo||matchMedia('(display-mode:standalone)').matches||navigator.standalone===true;
-$('full').onclick=async()=>{try{await(fsEl()?(document.exitFullscreen||document.webkitExitFullscreen).call(document):fsGo.call(root))}catch(e){say('Selain ei sallinut koko näyttöä. Lisää sovellus aloitusnäyttöön, niin se avautuu koko ruudulle.')}};
-const fsShow=()=>{const f=!!fsEl(),t=f?'Poistu koko näytöstä':'Koko näyttö';$('fp').setAttribute('d',f?'M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5':'M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5');$('full').title=t;$('full').setAttribute('aria-label',t)};
-document.addEventListener('fullscreenchange',fsShow);document.addEventListener('webkitfullscreenchange',fsShow);
-
 /* ---------- MIDI ---------- */
 $('midi').onclick=async()=>{
   try{const a=await navigator.requestMIDIAccess();

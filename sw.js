@@ -1,5 +1,5 @@
 // Hakee aina uusimman version verkosta; ilman verkkoa käytetään tallennettua.
-const CACHE = 'pianokaveri-2';
+const CACHE = 'pianokaveri-1';
 const FILES = ['./', 'index.html', 'manifest.webmanifest', 'marcellus.woff2', 'figtree.woff2', 'icon-180.png', 'icon-192.png', 'icon-512.png'];
 
 self.addEventListener('install', e => {

@@ -28,8 +28,7 @@ Avaa sitten `http://localhost:8000`. Mikrofoni vaatii https-osoitteen tai localh
 
 ## Hyvä tietää
 
-- Mikrofonilla tunnistetaan melodian yksi sävel kerrallaan. Jos soitat vasemmalla kädellä säestystä, tunnistus on epävarmempi.
-- Jos nuotteja jää väliin, nosta kohtaa **Mikin herkkyys**. Jos sovellus reagoi hälyyn, laske sitä.
+- Mikrofoni tunnistaa yhden sävelen kerrallaan, ei sointuja.
 - Ääni käsitellään laitteessa. Sitä ei tallenneta eikä lähetetä.
 - iPadin Safari ei tue MIDI-laitteita.
 - Nuottien nimet ovat suomalaisittain: H on valkoinen kosketin ja B sen alennettu sävel.
