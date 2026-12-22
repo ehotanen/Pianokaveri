@@ -1,6 +1,6 @@
 // Hakee aina uusimman version verkosta; ilman verkkoa käytetään tallennettua.
-const CACHE = 'pianokaveri-1';
-const FILES = ['./', 'index.html', 'manifest.webmanifest', 'marcellus.woff2', 'figtree.woff2', 'icon-180.png', 'icon-192.png', 'icon-512.png'];
+const CACHE = 'pianokaveri-3';
+const FILES = ['./', 'index.html', 'manifest.webmanifest', 'marcellus.woff2', 'figtree.woff2', 'bravura.woff2', 'icon-180.png', 'icon-192.png', 'icon-512.png'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting()));

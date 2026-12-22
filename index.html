@@ -2,24 +2,25 @@
 <html lang="fi">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Pianokaveri</title>
+<meta name="claude:search" content="Pianonsoiton harjoittelusovellus, jossa nuotit näkyvät nuottiviivastolla ja sovellus kuuntelee pianoa mikrofonilla. Opettele-tilassa kappale odottaa oikeaa säveltä, tahtitilassa soitetaan mukana. Viininpunainen tausta, valkoinen viivasto ja koskettimet alareunassa.">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Pianokaveri">
-<meta name="theme-color" content="#9c1830">
-<meta name="claude:search" content="Simply Piano -tyylinen pianonsoiton harjoittelusovellus. Nuotit putoavat koskettimille, sovellus odottaa oikeaa säveltä ja tunnistaa soiton mikrofonista, MIDI-koskettimistosta, näppäimistöltä tai kosketuksesta. Viininpunainen huopa, musta lakka ja norsunluun väriset koskettimet.">
+<meta name="theme-color" content="#7d1230">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-180.png">
 <style>
 @font-face{font-family:Marcellus;src:url(marcellus.woff2) format("woff2");font-display:swap}
 @font-face{font-family:Figtree;src:url(figtree.woff2) format("woff2");font-weight:300 900;font-display:swap}
-:root{color-scheme:dark;--felt:#9c1830;--deep:#7a1025;--lacquer:#1b0f12;--ivory:#fff4e0;--mint:#62e6c4;--bad:#ff9a7a}
+@font-face{font-family:Bravura;src:url(bravura.woff2) format("woff2")}
+:root{color-scheme:dark;--wine:#7d1230;--rasp:#b52352;--lacquer:#1b0f12;--ivory:#fff6e6;--mint:#5fe6c2;--coral:#ff9478;--pink:#ff8fab}
 *{box-sizing:border-box;min-width:0}
-html,body{height:100%}
-body{margin:0;background:var(--felt);color:var(--ivory);font:16px/1.4 Figtree,system-ui,sans-serif;display:flex;flex-direction:column;min-height:640px;overflow-x:clip}
-button,select{font:inherit;color:inherit;min-height:44px;border-radius:8px;border:0;cursor:pointer}
+html,body{height:100%;margin:0}
+body{background:var(--wine);color:var(--ivory);font:16px/1.4 Figtree,system-ui,sans-serif;overflow:hidden;-webkit-tap-highlight-color:transparent}
+button,select{font:inherit;color:inherit;border:0;cursor:pointer;min-height:44px;border-radius:999px}
 :focus-visible{outline:3px solid var(--mint);outline-offset:2px}
 [hidden]{display:none!important}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
@@ -27,153 +28,292 @@ button,select{font:inherit;color:inherit;min-height:44px;border-radius:8px;borde
 </head>
 <body>
 <style>
-header{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:center;padding:12px 16px}
-h1{font:400 32px/1.05 Marcellus,Georgia,serif;margin:0 8px 0 0}
-select{background:var(--deep);padding:0 12px;font-weight:600;font-size:16px;flex:0 1 230px}
-.modes{display:flex;background:var(--deep);border-radius:8px}
-.modes button{background:none;padding:0 13px;font-weight:600}
-.modes [aria-pressed=true]{background:var(--ivory);color:var(--lacquer)}
-#go{background:var(--mint);color:#06281f;font-weight:700;padding:0 24px;margin-left:auto}
-@media(max-width:560px){h1{font-size:26px;flex:1 0 100%}select{flex:1}.modes{order:3;flex:1 0 100%}.modes button{flex:1;padding:0 4px;font-size:15px}}
+#app{position:fixed;inset:0;display:flex;flex-direction:column;padding:env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left)}
+.top{display:flex;align-items:center;gap:12px;padding:10px 16px;flex:none}
+.round{width:48px;height:48px;flex:none;display:grid;place-items:center;padding:0;background:#ffffff1f;border:2px solid #ffffff80}
+.round svg{width:22px;height:22px}
+#say{font-weight:700;font-size:clamp(17px,2.4vw,24px);flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#bar{flex:0 1 220px;height:30px;border-radius:15px;background:#00000040;position:relative;overflow:hidden}
+#fill{position:absolute;inset:0 auto 0 0;width:0;background:linear-gradient(#a8ffe6,var(--mint));border-radius:15px;transition:width .25s}
+#count{position:absolute;right:12px;top:0;line-height:30px;font-weight:700;font-size:15px}
+#micdot{position:relative}
+#micdot.on{background:var(--mint);color:#06281f;border-color:var(--mint)}
+#micdot i{position:absolute;inset:-2px;border-radius:50%;border:3px solid var(--mint);opacity:0;transform:scale(1);transition:transform .08s,opacity .08s;pointer-events:none}
+@media(max-width:600px){#bar{flex-basis:110px}.top{gap:8px;padding:8px 10px}#full2{display:none}}
 </style>
-<header>
-  <h1>Pianokaveri</h1>
-  <select id="song" aria-label="Kappale"></select>
-  <div class="modes" id="modes" role="group" aria-label="Harjoitustapa">
-    <button data-m="demo">Kuuntele</button><button data-m="wait">Odottaa</button><button data-m="tempo">Tempossa</button><button data-m="free">Vapaa</button>
+<div id="app">
+  <div class="top">
+    <button class="round" id="pause" aria-label="Tauko"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg></button>
+    <div id="say" role="status"></div>
+    <button class="round" id="micdot" aria-label="Mikrofoni pois" title="Kuuntele pianoa"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg><i></i></button>
+    <div id="bar"><div id="fill"></div><div id="count"></div></div>
+    <button class="round fsb" id="full2" aria-label="Koko näyttö"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="fp" d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg></button>
   </div>
-  <button id="go">Aloita</button>
-</header>
+
+  <style>
+  #stage{position:relative;flex:1 1 auto;background:linear-gradient(180deg,var(--wine),var(--rasp) 55%,#c8336a)}
+  #staff{position:absolute;inset:0;width:100%;height:100%}
+  #cd{position:absolute;inset:0;display:grid;place-items:center;font:400 clamp(70px,16vh,140px)/1 Marcellus,Georgia,serif;pointer-events:none;text-shadow:0 4px 20px #0005}
+  #tip{position:absolute;left:50%;bottom:10px;transform:translateX(-50%);background:var(--ivory);color:var(--lacquer);border-radius:12px;padding:8px 14px;font-size:15px;max-width:min(92%,620px);text-align:center}
+  </style>
+  <main id="stage"><canvas id="staff" aria-label="Nuotit"></canvas><div id="cd" aria-live="polite"></div><div id="tip" role="status" hidden></div></main>
+
+  <style>
+  #keys{position:relative;flex:0 0 clamp(120px,24vh,220px);background:var(--lacquer);border-top:6px solid #2a1418;touch-action:none;user-select:none;-webkit-user-select:none;margin-bottom:env(safe-area-inset-bottom)}
+  .k{position:absolute;top:0;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;padding-bottom:7px;font-weight:700;font-size:14px;line-height:1.15}
+  .k small{font-weight:400;font-size:12px;opacity:.6}
+  .w{height:100%;background:linear-gradient(#e8dcc6,#fffaf0 16%);color:#4a3a3e;border:1px solid #7a6a5c;border-top:0;border-radius:0 0 7px 7px}
+  .b{height:62%;background:linear-gradient(90deg,#3d2a2e,#150a0c 25%,#150a0c 80%,#000);color:var(--ivory);border-radius:0 0 5px 5px;z-index:2;box-shadow:2px 3px 4px #0008}
+  .k.next{background:#ffd0dc;color:#6b0620}.b.next{background:var(--pink);color:#3a0010}
+  .k.down{background:var(--mint);color:#06281f}.k.bad{background:var(--coral);color:#3a0c00}
+  body.nonames .k b{visibility:hidden}@media(hover:none){.k small{display:none}}
+  </style>
+  <div id="keys" aria-label="Pianon koskettimet"></div>
+</div>
 
 <style>
-.ear{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;background:var(--deep);padding:8px 16px}
-.ear button{background:var(--ivory);color:var(--lacquer);padding:0 16px;font-weight:700}
-.ear button[aria-pressed=true]{background:var(--mint)}
-#heard{font:400 36px/1 Marcellus,Georgia,serif;width:88px;text-align:center}
-#meter{width:90px;height:10px;border-radius:5px;background:var(--lacquer);overflow:hidden}
-#meter i{display:block;height:100%;width:100%;background:var(--mint);transform:scaleX(0);transform-origin:left}
-#cents{font-size:14px;width:96px}
-#log{display:flex;gap:6px;overflow:hidden;flex:1 1 180px;height:30px;justify-content:flex-end}
-#log span{flex:none;background:var(--felt);border-radius:6px;padding:4px 9px;font-weight:600;font-size:15px}
-#log .ok{background:var(--mint);color:#06281f}#log .no{background:var(--bad);color:#3a0c00}
-#msg{margin:0;padding:8px 16px;background:var(--ivory);color:var(--lacquer);font-size:15px}
+.sheet{position:fixed;inset:0;z-index:10;display:grid;place-items:center;background:#1b0f12d9;padding:16px;overflow:auto}
+.card{background:var(--ivory);color:var(--lacquer);border-radius:22px;padding:24px;width:min(100%,380px);display:grid;gap:12px;text-align:center}
+.card h2{font:400 34px/1.05 Marcellus,Georgia,serif;margin:0}
+.card p{margin:0}
+.btn{background:var(--rasp);color:#fff;font-weight:700;padding:0 22px;min-height:52px;font-size:17px}
+.btn.alt{background:#eadccb;color:var(--lacquer)}
+.btn.go{background:var(--mint);color:#06281f}
+#stars{display:flex;justify-content:center;gap:8px}
+#stars svg{width:56px;height:56px}
 </style>
-<section class="ear" aria-label="Tunnistettu soitto">
-  <button id="mic" aria-pressed="false">Kuuntele pianoa</button>
-  <button id="midi" aria-pressed="false">Yhdistä MIDI</button>
-  <div id="heard" aria-live="off">–</div>
-  <div><div id="meter"><i></i></div><div id="cents">Mikki pois</div></div>
-  <div id="log" aria-label="Viimeksi soitetut nuotit"></div>
+<div class="sheet" id="pz" hidden><div class="card"><h2>Tauko</h2>
+  <button class="btn go" id="resume">Jatka</button><button class="btn alt" id="restart">Aloita alusta</button><button class="btn alt" class="tomenu" id="pzmenu">Valikkoon</button></div></div>
+<div class="sheet" id="dn" hidden><div class="card"><div id="stars"></div><h2 id="dt"></h2><p id="dp"></p>
+  <button class="btn go" id="again">Soita uudelleen</button><button class="btn alt" id="dnmenu">Valikkoon</button></div></div>
+
+<style>
+#menu{position:fixed;inset:0;z-index:5;overflow:auto;background:var(--wine);padding:max(16px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) 24px max(16px,env(safe-area-inset-left))}
+.mi{max-width:1000px;margin:0 auto;display:grid;gap:18px}
+.mh{display:flex;align-items:center;gap:12px}
+.mh h1{font:400 clamp(34px,5vw,48px)/1.05 Marcellus,Georgia,serif;margin:0;flex:1}
+.ear{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;background:#00000030;border-radius:18px;padding:14px 16px}
+.ear .btn{background:var(--ivory);color:var(--lacquer)}
+.ear .btn[aria-pressed=true]{background:var(--mint);color:#06281f}
+#lvl{flex:1 1 140px;display:flex;align-items:center;gap:12px}
+#meter{flex:1;height:10px;border-radius:5px;background:#00000050;overflow:hidden}
+#meter i{display:block;height:100%;background:var(--mint);transform:scaleX(0);transform-origin:left}
+#heard{font:400 30px/1 Marcellus,Georgia,serif;width:64px;text-align:center}
+#dev{background:#00000040;padding:0 14px;max-width:220px;border-radius:12px}
+.seg{display:flex;background:#00000030;border-radius:999px;padding:4px;flex-wrap:wrap}
+.seg button{flex:1 1 auto;background:none;font-weight:700;padding:0 16px}
+.seg [aria-pressed=true]{background:var(--ivory);color:var(--lacquer)}
+#songs{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,210px),1fr));gap:12px}
+.song{background:var(--ivory);color:var(--lacquer);border-radius:18px;padding:14px 16px;text-align:left;display:grid;gap:6px;min-height:118px;align-content:start}
+.song b{font:400 22px/1.1 Marcellus,Georgia,serif}
+.song span{font-size:14px;color:#6b5a5e}
+.song svg{height:30px;width:100%}
+.song.free{background:var(--mint);color:#06281f}.song.free span{color:#1c4d40}
+.opts{display:flex;flex-wrap:wrap;gap:6px 22px;font-size:16px}
+.opts label{display:flex;align-items:center;gap:8px;min-height:40px}
+input{accent-color:var(--mint)}input[type=checkbox]{width:22px;height:22px}input[type=range]{width:130px}
+.mm{font-size:14px;opacity:.85;margin:0}
+</style>
+<section id="menu" aria-label="Valikko">
+ <div class="mi">
+  <div class="mh"><h1>Pianokaveri</h1>
+   <button class="round fsb" aria-label="Koko näyttö"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="fp" d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg></button></div>
+  <div class="ear">
+   <button class="btn" id="mic" aria-pressed="false">Kuuntele pianoa</button>
+   <button class="btn" id="midi" aria-pressed="false">Yhdistä MIDI</button>
+   <div id="lvl"><div id="heard" aria-label="Viimeksi kuultu sävel">–</div><div id="meter"><i></i></div></div>
+   <select id="dev" aria-label="Mikrofoni" hidden></select>
+   <p class="mm" id="micmsg" style="flex:1 0 100%">Mikrofoni kuuntelee vain pianon ääntä. Puhe, taputukset ja muut äänet jätetään huomiotta.</p>
+  </div>
+  <div class="seg" id="modes" role="group" aria-label="Harjoitustapa">
+   <button data-m="wait">Opettele</button><button data-m="tempo">Soita tahdissa</button><button data-m="demo">Kuuntele malli</button>
+  </div>
+  <div id="songs"></div>
+  <div class="opts">
+   <label>Tempo <input type="range" id="tempo" min="40" max="130" step="5" value="80"><output id="tv"></output></label>
+   <label><input type="checkbox" id="acc" checked>Säestys</label>
+   <label><input type="checkbox" id="names" checked>Nuottien nimet</label>
+   <label><input type="checkbox" id="phones">Käytän kuulokkeita</label>
+  </div>
+ </div>
 </section>
-<p id="msg" role="status" hidden></p>
-
-<style>
-#stage{position:relative;flex:1 1 220px;min-height:190px;background:var(--lacquer)}
-#roll{position:absolute;inset:0;width:100%;height:100%}
-#status{position:absolute;left:16px;top:12px;font-weight:600;pointer-events:none;text-shadow:0 0 6px #1b0f12,0 0 6px #1b0f12}
-#prog{position:absolute;left:0;top:0;height:4px;width:0;background:var(--mint)}
-#done{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:12px;text-align:center;background:#1b0f12e8;padding:16px}
-#done h2{font:400 40px/1.05 Marcellus,Georgia,serif;margin:0}#done p{margin:0}
-#done button{background:var(--mint);color:#06281f;font-weight:700;padding:0 22px}
-#keys{position:relative;flex:0 0 clamp(150px,27vh,240px);background:var(--lacquer);border-top:7px solid var(--felt);touch-action:none;user-select:none;-webkit-user-select:none}
-.k{position:absolute;top:0;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;padding-bottom:8px;font-weight:700;font-size:15px;line-height:1.2;pointer-events:auto}
-.k small{font-weight:400;font-size:13px;opacity:.65}
-.w{height:100%;background:linear-gradient(#e9dcc4,#fff8ea 18%);color:#1b0f12;border:1px solid #6b5a4b;border-top:0;border-radius:0 0 7px 7px}
-.b{height:61%;background:linear-gradient(90deg,#3b2a2e,#170b0e 25%,#170b0e 80%,#000);color:#fff4e0;border-radius:0 0 5px 5px;z-index:2;font-size:13px;box-shadow:2px 3px 4px #0007}
-.k.next{background:#ffd3dc;color:#5b0618}.b.next{background:#ff7f9b;color:#2a0009}
-.k.down{background:var(--mint);color:#06281f}.k.bad{background:var(--bad);color:#3a0c00}
-body.nonames .k b{visibility:hidden}@media(hover:none){.k small{display:none}}
-</style>
-<main id="stage"><canvas id="roll" aria-hidden="true"></canvas><div id="prog"></div><div id="status" role="status"></div>
-  <div id="done" hidden><h2 id="dt"></h2><p id="dp"></p><button id="again">Soita uudelleen</button></div>
-</main>
-<div id="keys" aria-label="Pianon koskettimet"></div>
-
-<style>
-footer{display:flex;flex-wrap:wrap;gap:4px 22px;padding:8px 16px;font-size:15px}
-footer label{display:flex;align-items:center;gap:8px;min-height:36px}
-input{accent-color:var(--mint)}input[type=checkbox]{width:20px;height:20px}input[type=range]{width:110px}
-</style>
-<footer>
-  <label>Tempo <input type="range" id="tempo" min="40" max="130" step="5" value="80"><output id="tv"></output></label>
-  <label><input type="checkbox" id="acc" checked>Säestys</label>
-  <label><input type="checkbox" id="names" checked>Nuottien nimet</label>
-  <label title="Hyväksy oikea sävel missä tahansa oktaavissa"><input type="checkbox" id="oct" checked>Mikki: mikä tahansa oktaavi käy</label>
-  <label><input type="checkbox" id="phones">Käytän kuulokkeita</label>
-  <label>Mikin herkkyys <input type="range" id="sens" min="1" max="10" value="6"></label>
-  <label>Viritys A = <input type="range" id="a4" min="425" max="450" value="440"><output id="av"></output></label>
-</footer>
 
 <script>
-/* Sävelen tunnistus: YIN-menetelmä + iskun (attack) havaitseminen, jotta myös toistetut sävelet erottuvat. */
+/* Pianon tunnistus mikrofonista.
+   1) Taustahäly opitaan jatkuvasti, ja vain selvästi sitä kovemmat äänet otetaan käsittelyyn.
+   2) Isku havaitaan taajuuskaistojen äkillisestä noususta.
+   3) Ääni hyväksytään vain, jos se käyttäytyy kuin piano: terävä isku, ei kasva iskun jälkeen,
+      ei sammu heti, sävelkorkeus pysyy vakaana ja osasävelet ovat pianolle tyypilliset.
+      Näin puhe, taputukset, koputukset, vihellys ja TV:n ääni jäävät pois.
+   4) Sävel päätellään jaksonmittauksella (YIN) ja vertaamalla spektriä ennen ja jälkeen iskun. */
 class NoteDetector{
-  constructor(on,off){this.on=on;this.off=off;this.a4=440;this.gate=.006;this.reset()}
-  reset(){this.cur=null;this.cand=null;this.n=0;this.floor=0;this.att=-9;this.lastOn=-9;this.quiet=0;this.rise=0}
-  yin(x,sr){
-    const hi=Math.min(Math.floor(sr/75),x.length>>2),lo=Math.floor(sr/2300),W=Math.min(2048,x.length-hi),o=x.length-W-hi;
-    const d=this.d&&this.d.length===hi+1?this.d:(this.d=new Float32Array(hi+1));
-    let sum=0,best=-1;d[0]=1;
+  /* on(midi, sentit, osuma, vahvuus), off(midi). expected = sävelet, joita kappale juuri nyt odottaa. */
+  constructor(on,off){
+    this.v2=true;this.on=on;this.off=off;this.a4=440;this.sens=1;this.auto=true;this.anyOct=false;this.expected=[];
+    this.N=8192;this.S=2048;this.tuneX=0;this.tuneY=0;this.tuneN=0;this.reset();
+  }
+  reset(){this.cur=null;this.hist=[];this.noise=null;this.mins=[];this.on0=-9;this.done=true;this.armed=true;this.peak=0;this.votes={};this.pre=null;this.preQ=[];this.quiet=0;this.lastOn=-9;this.st=null;this.sn=0}
+  get tune(){return this.auto&&this.tuneN>=4?Math.atan2(this.tuneY,this.tuneX)*50/Math.PI:0}
+  init(sr){
+    if(this.sr===sr)return;this.sr=sr;const N=this.N,S=this.S;
+    this.re=new Float32Array(N);this.im=new Float32Array(N);this.wl=new Float32Array(N);this.ws=new Float32Array(S);
+    /* Epäsymmetrinen ikkuna painottaa tuoreinta ääntä. */
+    const p=N*.8;for(let i=0;i<N;i++)this.wl[i]=i<p?.5-.5*Math.cos(Math.PI*i/p):.5+.5*Math.cos(Math.PI*(i-p)/(N-p));
+    for(let i=0;i<S;i++)this.ws[i]=.5-.5*Math.cos(2*Math.PI*i/S);
+    this.cos=new Float32Array(N/2);this.sin=new Float32Array(N/2);for(let i=0;i<N/2;i++){this.cos[i]=Math.cos(2*Math.PI*i/N);this.sin[i]=Math.sin(2*Math.PI*i/N)}
+    this.bands=[];const df=sr/S;for(let f=110;f<5200;f*=2**(1/4))this.bands.push([Math.max(2,Math.round(f/df)),Math.max(Math.round(f/df)+1,Math.round(f*2**(1/4)/df))]);
+  }
+  fft(n){
+    const re=this.re,im=this.im,st0=this.N/n;
+    for(let i=1,j=0;i<n;i++){let b=n>>1;for(;j&b;b>>=1)j^=b;j^=b;if(i<j){const a=re[i];re[i]=re[j];re[j]=a}}
+    for(let l=2;l<=n;l<<=1){const h=l>>1,st=n/l*st0;for(let i=0;i<n;i+=l)for(let k=0,w=0;k<h;k++,w+=st){const c=this.cos[w],s=-this.sin[w],a=i+k,b=a+h,xr=re[b]*c-im[b]*s,xi=re[b]*s+im[b]*c;re[b]=re[a]-xr;im[b]=im[a]-xi;re[a]+=xr;im[a]+=xi}}
+  }
+  spec(x,n,w){
+    const re=this.re,im=this.im,o=x.length-n,M=new Float32Array(n/2);
+    for(let i=0;i<n;i++){re[i]=x[o+i]*w[i];im[i]=0}this.fft(n);
+    for(let i=0;i<n/2;i++)M[i]=Math.sqrt(re[i]*re[i]+im[i]*im[i])*4/n;return M;
+  }
+  yin(x){
+    /* Puolitettu näytetaajuus: neljä kertaa kevyempi, riittävän tarkka. */
+    const n2=x.length>>1,z=this.z||(this.z=new Float32Array(n2)),from=Math.max(0,n2-2600);for(let i=from;i<n2;i++)z[i]=(x[2*i]+x[2*i+1])/2;x=z;
+    const sr=this.sr/2,hi=Math.floor(sr/60),lo=Math.max(2,Math.floor(sr/2400)),W=850,o=x.length-W-hi,d=this.d||(this.d=new Float32Array(hi+2));
+    let sum=0,best=-1,bv=9;d[0]=1;
     for(let t=1;t<=hi;t++){let s=0;for(let i=o,e=o+W;i<e;i++){const q=x[i]-x[i+t];s+=q*q}sum+=s;d[t]=sum?s*t/sum:1}
-    for(let t=lo;t<hi;t++)if(d[t]<.14){while(t+1<hi&&d[t+1]<d[t])t++;best=t;break}
-    if(best<1)return null;
+    let mn=9;for(let t=lo;t<hi;t++)if(d[t]<mn)mn=d[t];
+    const th=Math.max(.08,Math.min(.4,mn+.08));
+    for(let t=lo;t<hi;t++)if(d[t]<th){while(t+1<hi&&d[t+1]<d[t])t++;best=t;bv=d[t];break}
+    if(best<2)return null;
     const a=d[best-1],b=d[best],c=d[best+1],k=a+c-2*b;
-    return{f:sr/(best+(k?(a-c)/(2*k):0)),clear:1-b};
+    return{f:sr/(best+(k?(a-c)/(2*k):0)),v:bv};
+  }
+  /* Kuinka paljon uutta ääntä iskun jälkeen tuli kunkin sävelen osasäveliin. */
+  salience(P){
+    const df=this.sr/this.N,Q=this.pre,base=this.a4*2**(this.tune/1200),D=this.D||(this.D=new Float32Array(this.N/2));let mx=0,mp=0;
+    for(let i=3;i<D.length;i++){D[i]=Math.max(0,P[i]-(Q?Q[i]*1.05:0));if(D[i]>mx)mx=D[i];if(P[i]>mp)mp=P[i]}
+    const amp=f=>{const a=Math.floor(f*.982/df),b=Math.ceil(f*1.02/df);let m=0,k=-1;for(let i=a;i<=b&&i<D.length-1;i++)if(D[i]>m){m=D[i];k=i}return k>0&&D[k]>=D[k-1]&&D[k]>=D[k+1]?m:m*.3};
+    const R={mx,fresh:mx/(mp||1),s:{},h1:{}};
+    for(let m=36;m<=98;m++){
+      const f=base*2**((m-69)/12);let s=0,odd=0,ev=0,w=1;
+      for(let h=1;h<=8;h++,w*=.84){const hf=f*h*Math.sqrt(1+.0003*h*h);if(hf>6000)break;const v=Math.sqrt(amp(hf)/(mx||1));s+=w*v;if(h===1)R.h1[m]=v;if(h&1)odd+=v*w;else ev+=v*w}
+      /* Alemman oktaavin haamu: parittomat osasävelet puuttuvat. */
+      if(odd<ev*.7)s*=.35+.65*odd/(ev*.7);
+      R.s[m]=s*(.55+.45*Math.min(1,R.h1[m]*2));
+    }
+    return R;
   }
   process(x,sr,now){
-    let s=0;const n=1024;for(let i=x.length-n;i<x.length;i++)s+=x[i]*x[i];
-    const rms=Math.sqrt(s/n),r={rms,midi:null,cents:0};
-    if(rms<this.gate){
-      this.floor=rms;this.cand=null;this.n=0;
-      if(this.cur!==null&&++this.quiet>4){this.off(this.cur);this.cur=null}
-      return r;
+    this.init(sr);const r={rms:0,midi:null,cents:0,gate:0,active:false};
+    const M=this.spec(x,this.S,this.ws);
+    let e=0;const E=this.bands.map(([a,b])=>{let s=0;for(let i=a;i<b;i++)s+=M[i]*M[i];e+=s;return s});
+    const lvl=Math.sqrt(e);r.rms=lvl;
+    /* Taustakohinan taso opitaan jatkuvasti hiljaisimmista hetkistä. */
+    this.mins.push([now,lvl,E]);while(this.mins.length>2&&now-this.mins[0][0]>5)this.mins.shift();
+    if(!this.nT||now-this.nT>.25||now<this.nT){this.nT=now;const q=[...this.mins].sort((a,b)=>a[1]-b[1]).slice(0,Math.max(3,this.mins.length>>4));
+      const n=q[q.length>>1][1],nb=E.map((_,i)=>q.reduce((s,z)=>s+z[2][i],0)/q.length);
+      /* Pitkään soiva sävel ei saa nostaa kohinatasoa nopeasti. */
+      if(this.noise===null||n<this.noise*1.15||this.mins.length<40){this.noise=n;this.nb=nb}else{this.noise*=1.02;this.nb=this.nb.map((v,i)=>Math.max(v,Math.min(nb[i],v*1.05)))}}
+    const gate=Math.max(1.2e-4,this.noise*2.5);r.gate=gate;r.active=lvl>gate;
+    const L=E.map((v,i)=>Math.log(v+this.nb[i]*8+1e-10+e*2e-5));
+    let ref=null;for(let i=this.hist.length-1;i>=0;i--)if(now-this.hist[i][0]>=.04){ref=this.hist[i];break}
+    let flux=0;if(ref)for(let i=0;i<L.length;i++)flux+=Math.max(0,Math.min(3,L[i]-ref[1][i])-.12);flux/=L.length;
+    this.hist.push([now,L,lvl]);while(this.hist.length&&now-this.hist[0][0]>.4)this.hist.shift();
+    const P=this.spec(x,this.N,this.wl);
+    this.preQ.push([now,P]);while(this.preQ.length>2&&now-this.preQ[1][0]>=.03)this.preQ.shift();
+    if(flux<this.peak*.5||flux<.08)this.armed=true;
+    this.peak=Math.max(flux,this.peak*.93);
+    if(this.armed&&flux>.22&&lvl>gate&&now-this.on0>.085){
+      this.on0=now;this.armed=false;this.done=false;this.peak=flux;this.votes={};this.exV=0;this.pre=this.preQ[0][1];this.str=flux;this.pkE=lvl;this.pkL=0;this.fr=[];this.nf=0;
     }
-    this.quiet=0;
-    if(now-this.att<.12)this.floor=rms;
-    else if(rms>Math.max(this.floor*1.45,this.gate*1.2)){if(++this.rise>1||this.cur===null){this.att=now;this.floor=rms;this.rise=0;this.cand=null;this.n=0}}
-    else{this.rise=0;this.floor=rms<this.floor?rms:this.floor+(rms-this.floor)*.02}
-    const p=this.yin(x,sr);if(!p)return r;
-    const m=69+12*Math.log2(p.f/this.a4),q=Math.round(m);r.midi=q;r.cents=Math.round((m-q)*100);
-    if(q===this.cand)this.n++;else{this.cand=q;this.n=1}
-    const fresh=this.att>this.lastOn&&now-this.att<.5;
-    /* Uusi isku: odota hetki, että edellinen sävel poistuu tarkasteluikkunasta. */
-    if((fresh&&this.n>=3&&now-this.att>.05)||(q!==this.cur&&this.n>=9)){
-      if(this.cur!==null)this.off(this.cur);
-      this.cur=q;this.lastOn=now;this.on(q,r.cents);
+    if(lvl<gate){if(this.cur!==null&&++this.quiet>5){this.off(this.cur);this.cur=null}if(this.done)return r}else this.quiet=0;
+    const y=lvl>gate*.8?this.yin(x):null,raw=y?69+12*Math.log2(y.f/this.a4):null,adj=y?raw-this.tune/100:null,q=y?Math.round(adj):null;
+    if(y&&y.v<.3){r.midi=q;r.cents=Math.round((adj-q)*100)}
+    const age=now-this.on0;
+    if(!this.done){
+      if(age<=.045)this.pkE=Math.max(this.pkE,lvl);else this.pkL=Math.max(this.pkL,lvl);
+      if(age>.015){this.nf++;if(y&&y.v<.22)this.fr.push(raw)}this.P=P;
+      /* Ei pianolta: ääni kasvaa vielä iskun jälkeen (laulu, puhe, jouset) tai sammuu heti (koputus, taputus). */
+      if(this.pkL>this.pkE*1.4||(age>.05&&lvl<this.pkE*.3)){this.done=true;return r}
+    }
+    if(!this.done&&age>.035){
+      const ok=y&&y.v<.3&&q>=33&&q<=100;
+      if(ok)this.votes[q]=(this.votes[q]||0)+(1-y.v)*(age>.06?1.5:.6);
+      const sure0=ok&&y.v<.12&&this.votes[q]>2.2;
+      const R=this.salience(P);/* Heikko muutos (huojunta, vaimennin) ei ole uusi isku. */
+      if(R.fresh<(this.str<.3?.3:.2)){if(age>.24)this.done=true;return r}const sure=sure0;let bm=null,bs=0;for(const m in R.s)if(R.s[m]>bs){bs=R.s[m];bm=+m}
+      const near=(a,b)=>this.anyOct?Math.abs(((a-b)%12+18)%12-6)<.62:Math.abs(a-b)<.62;
+      /* 1) Odotettu sävel: vahvista se suoraan uudesta äänestä, vaikka muita säveliä soisi alla. */
+      for(const x0 of this.expected){
+        const c=this.anyOct?[x0-12,x0,x0+12,x0-24,x0+24].filter(m=>m>=36&&m<=98):[x0];
+        if(ok&&this.votes[q]>2&&near(adj,x0)&&(R.s[q]||0)>bs*.45)return this.emit(x0,q,adj,true,now,r,y);
+        if(age>.055&&!(sure&&(R.s[q]||0)>bs*.8))for(const m of c){const s=R.s[m];if(s>bs*.65&&s>1.05&&R.h1[m]>.3&&s>1.25*Math.max(R.s[m-1]||0,R.s[m+1]||0)){this.exV=(this.exV||0)+1;if(this.exV>1)return this.emit(x0,m,null,true,now,r,y);break}}
+      }
+      /* 2) Muuten vahvin sävel. */
+      let v=null;for(const m in this.votes)if(v===null||this.votes[m]>this.votes[v])v=+m;
+      const wait=this.expected.length?.1:.06;
+      if(age>wait){
+        if(v!==null&&this.votes[v]>2.2&&(R.s[v]||0)>bs*.6)return this.emit(v,v,q===v?adj:null,false,now,r,y);
+        if(age>.12&&bm!==null&&bs>1.1&&R.h1[bm]>.25)return this.emit(bm,bm,q===bm?adj:null,false,now,r,y);
+      }
+      if(age>.24)this.done=true;
     }
     return r;
   }
+  /* Pianon tuntomerkit: terävä isku, vakaa sävelkorkeus ja selvät osasävelet. */
+  piano(now,hit){
+    if(now-this.on0<.07)return false;
+    const f=this.fr;if(f.length<3||f.length<this.nf*.6)return false;
+    let lo=99,hi=0;for(const v of f.slice(-5)){const w=((v%12)+12)%12;if(w<lo)lo=w;if(w>hi)hi=w}
+    if(hi-lo>6){lo=99;hi=0;for(const v of f.slice(-5)){const w=((v+6)%12+12)%12;if(w<lo)lo=w;if(w>hi)hi=w}}
+    if(hi-lo>=.35)return false;
+    /* Osasävelet: vihellys on puhdas siniääni; puheessa ylemmät osasävelet ovat vahvempia kuin pianossa. */
+    const P=this.P,df=this.sr/this.N,f0=this.a4*2**((f[f.length-1]-69)/12),amp=g=>{let m=0;for(let i=Math.floor(g*.97/df);i<=Math.ceil(g*1.03/df)&&i<P.length;i++)if(P[i]>m)m=P[i];return m};
+    const a1=amp(f0),lowA=a1+amp(2*f0);let nh=0,up=0;
+    for(let k=2;k<=10;k++){const g=f0*k;if(g>7000)break;const v=amp(g);if(k<=6&&v>a1*.06)nh++;if(k>=3)up+=v}
+    /* Korkeat pianon sävelet voivat olla lähes puhtaita: hyväksy, jos kappale odottaa juuri tätä ja sävel on hyvin vakaa. */
+    return nh>=(f0>480?(hit&&hi-lo<.2?0:1):2)&&up<lowA*1.5;
+  }
+  emit(m,heard,adj,hit,now,r,y){
+    if(!this.piano(now,hit))return r;
+    this.done=true;this.exV=0;this.st=null;if(this.cur!==null)this.off(this.cur);this.cur=heard;this.lastOn=now;
+    let c=0;if(adj!==null&&y&&y.v<.15){const raw=adj+this.tune/100;c=Math.round((adj-heard)*100);const a=(raw-Math.round(raw))*2*Math.PI;this.tuneX=this.tuneX*.92+Math.cos(a);this.tuneY=this.tuneY*.92+Math.sin(a);if(Math.hypot(this.tuneX,this.tuneY)>.8*Math.min(12.5,this.tuneN+1)*.8)this.tuneN++}
+    this.on(heard,c,hit);r.midi=heard;r.cents=c;return r;
+  }
 }
+
 </script>
 <script>
 {
 const $=i=>document.getElementById(i);
 const NAMES=['C','Cis','D','Es','E','F','Fis','G','Gis','A','B','H'],nm=m=>NAMES[(m%12+12)%12];
-const black=m=>[1,3,6,8,10].includes(m%12);
+const black=m=>[1,3,6,8,10].includes((m%12+12)%12);
 const ST={C:0,D:2,E:4,F:5,G:7,A:9,B:10,H:11}; // B = suomalaisittain alennettu H
-/* sävel[oktaavi]:kesto iskuina; soinnut sointu:kesto */
+/* sävel[oktaavi]:kesto iskuina; soinnut sointu:kesto; key F = yksi alennusmerkki; pick = kohotahdin iskuina */
 const SONGS=[
  {t:'Ukko Nooa',bpm:110,bar:4,n:'C C C E D D D F E E D D C:4 E E E E G:2 F:2 D D D D F:2 E:2 C C C E D D D F E E D D C:4',c:'C:4 G:4 C:2 G:2 C:4 C:4 G:4 G:4 C:4 C:4 G:4 C:2 G:2 C:4'},
  {t:'Maijan karitsa',bpm:110,bar:4,n:'E D C D E E E:2 D D D:2 E G G:2 E D C D E E E E D D E D C:4',c:'C:4 C:4 G:4 C:4 C:4 C:4 G:4 C:4'},
  {t:'Tuiki tuiki tähtönen',bpm:100,bar:4,n:'C C G G A A G:2 F F E E D D C:2 G G F F E E D:2 G G F F E E D:2 C C G G A A G:2 F F E E D D C:2',c:'C:4 F:2 C:2 F:2 C:2 G:2 C:2 C:2 F:2 C:2 G:2 C:2 F:2 C:2 G:2 C:4 F:2 C:2 F:2 C:2 G:2 C:2'},
- {t:'Jaakko kulta',bpm:110,bar:4,n:'F G A F F G A F A B C5:2 A B C5:2 C5:.5 D5:.5 C5:.5 B:.5 A F C5:.5 D5:.5 C5:.5 B:.5 A F F C F:2 F C F:2',c:'F:4 F:4 F:4 F:4 F:4 F:4 F:4 F:4'},
+ {t:'Jaakko kulta',bpm:110,bar:4,key:'F',n:'F G A F F G A F A B C5:2 A B C5:2 C5:.5 D5:.5 C5:.5 B:.5 A F C5:.5 D5:.5 C5:.5 B:.5 A F F C F:2 F C F:2',c:'F:4 F:4 F:4 F:4 F:4 F:4 F:4 F:4'},
  {t:'Kulkuset',bpm:150,bar:4,n:'E E E:2 E E E:2 E G C:1.5 D:.5 E:4 F F F:1.5 F:.5 F E E E:.5 E:.5 E D D E D:2 G:2 E E E:2 E E E:2 E G C:1.5 D:.5 E:4 F F F:1.5 F:.5 F E E E:.5 E:.5 G G F D C:4',c:'C:4 C:4 C:4 C:4 F:4 C:4 G:4 G:4 C:4 C:4 C:4 C:4 F:4 C:4 G:4 C:4'},
- {t:'Oodi ilolle',bpm:115,bar:4,n:'A A B C5 C5 B A G F F G A A:1.5 G:.5 G:2 A A B C5 C5 B A G F F G A G:1.5 F:.5 F:2 G G A F G A:.5 B:.5 A F G A:.5 B:.5 A G F G C:2 A A B C5 C5 B A G F F G A G:1.5 F:.5 F:2',c:'F:4 C:4 F:4 C:4 F:4 C:4 F:4 C:2 F:2 C:4 C:4 C:4 C:4 F:4 C:4 F:4 C:2 F:2'},
- {t:'Paljon onnea',bpm:100,bar:3,n:'C:.75 C:.25 D C F E:2 C:.75 C:.25 D C G F:2 C:.75 C:.25 C5 A F E D B:.75 B:.25 A F G F:3',c:'-:1 F:3 C:3 C:3 F:3 F:3 B:3 F:2 C:1 F:3'}
+ {t:'Oodi ilolle',bpm:115,bar:4,key:'F',n:'A A B C5 C5 B A G F F G A A:1.5 G:.5 G:2 A A B C5 C5 B A G F F G A G:1.5 F:.5 F:2 G G A F G A:.5 B:.5 A F G A:.5 B:.5 A G F G C:2 A A B C5 C5 B A G F F G A G:1.5 F:.5 F:2',c:'F:4 C:4 F:4 C:4 F:4 C:4 F:4 C:2 F:2 C:4 C:4 C:4 C:4 F:4 C:4 F:4 C:2 F:2'},
+ {t:'Paljon onnea',bpm:100,bar:3,key:'F',pick:1,n:'C:.75 C:.25 D C F E:2 C:.75 C:.25 D C G F:2 C:.75 C:.25 C5 A F E D B:.75 B:.25 A F G F:3',c:'-:1 F:3 C:3 C:3 F:3 F:3 B:3 F:2 C:1 F:3'}
 ];
-for(const s of SONGS){let t=0;s.notes=s.n.split(' ').map(x=>{const[,a,o,d]=x.match(/^([A-H])(\d?):?([\d.]*)$/);const v={t,m:12*((+o||4)+1)+ST[a],d:+d||1};t+=v.d;return v});s.len=t;t=0;s.ch=s.c.split(' ').map(x=>{const[a,d]=x.split(':');const v={t,r:a==='-'?null:36+ST[a]+(ST[a]<5?12:0),d:+d};t+=v.d;return v})}
+for(const s of SONGS){let t=0;s.notes=s.n.split(' ').map(x=>{const[,a,o,d]=x.match(/^([A-H])(\d?):?([\d.]*)$/);const v={t,m:12*((+o||4)+1)+ST[a],d:+d||1};t+=v.d;return v});s.len=t;t=0;
+  /* vaakasijainnit viivaston väleinä: lyhyille nuoteille vähimmäistila ja tahtiviivalle rako */
+  s.U=[];let x=0;s.notes.forEach((e,i)=>{s.U.push([e.t,x]);const nx=s.notes[i+1];x+=Math.max(e.d*5.2,2.9)+(nx&&Math.abs(((nx.t-s.pick)/s.bar)%1)<1e-6?1.4:0)});s.U.push([s.len,x+1.4]);
+  s.ch=s.c.split(' ').map(x=>{const[a,d]=x.split(':');const v={t,r:a==='-'?null:36+ST[a]+(ST[a]<5?12:0),d:+d};t+=v.d;return v});s.pick=s.pick||0}
 
 /* ---------- asetukset ---------- */
 let mode='wait',store={};
 try{store=JSON.parse(localStorage.pianokaveri||'{}')}catch(e){}
-$('song').innerHTML=SONGS.map((s,i)=>`<option value="${i}">${s.t}</option>`).join('');
-const FIELDS=['song','tempo','acc','names','oct','phones','sens','a4'];
+const FIELDS=['tempo','acc','names','phones'];
 for(const f of FIELDS)if(f in store){const e=$(f);e.type==='checkbox'?e.checked=store[f]:e.value=store[f]}
-if(!SONGS[$('song').value])$('song').value=0;
-if(['demo','wait','tempo','free'].includes(store.mode))mode=store.mode;
-const save=()=>{const o={mode};for(const f of FIELDS)o[f]=$(f).type==='checkbox'?$(f).checked:$(f).value;try{localStorage.pianokaveri=JSON.stringify(o)}catch(e){}};
-const det=new NoteDetector((m,c)=>input(m,true,'mic'),m=>input(m,false,'mic'));
-const apply=()=>{$('tv').textContent=$('tempo').value+' %';$('av').textContent=$('a4').value+' Hz';document.body.classList.toggle('nonames',!$('names').checked);det.a4=+$('a4').value;det.gate=.04*Math.pow(.68,+$('sens').value)};
-const say=t=>{$('msg').textContent=t;$('msg').hidden=!t};
+if(['demo','wait','tempo'].includes(store.mode))mode=store.mode;
+const best=store.best||{};let songI=SONGS[store.song]?+store.song:0;
+const save=()=>{const o={mode,song:songI,dev:store.dev,best};for(const f of FIELDS)o[f]=$(f).type==='checkbox'?$(f).checked:$(f).value;try{localStorage.pianokaveri=JSON.stringify(o)}catch(e){}};
+const det=new NoteDetector((m,c,hit)=>input(m,true,'mic',hit),m=>input(m,false,'mic'));det.anyOct=true;
+const apply=()=>{$('tv').textContent=$('tempo').value+' %';document.body.classList.toggle('nonames',!$('names').checked)};
+const tip=t=>{$('tip').textContent=t;$('tip').hidden=!t};
+const micmsg=t=>{$('micmsg').textContent=t};
 
 /* ---------- ääni ---------- */
 let ac,out,wave;const voices=new Map();
@@ -194,141 +334,264 @@ function tone(m,vol=.3,len){
 const mayPlay=()=>!micOn||$('phones').checked||mode==='demo';
 
 /* ---------- koskettimet ---------- */
-let lo=60,hi=84,geo={},els={};
+const CODES={KeyA:60,KeyW:61,KeyS:62,KeyE:63,KeyD:64,KeyF:65,KeyT:66,KeyG:67,KeyY:68,KeyH:69,KeyU:70,KeyJ:71,KeyK:72,KeyO:73,KeyL:74,KeyP:75,Semicolon:76,Quote:77};
+let lo=60,hi=84,els={},marked=null;
 function layout(){
   const w=$('keys').clientWidth;[lo,hi]=w<560?[60,76]:w<1000?[60,84]:[48,84];
   const kb={};Object.entries(CODES).forEach(([c,m])=>kb[m]=c.replace('Key','').replace('Semicolon','Ö').replace('Quote','Ä'));
   let whites=0;for(let m=lo;m<=hi;m++)whites+=!black(m);
-  const u=100/whites;let i=0,h='';geo={};
-  for(let m=lo;m<=hi;m++){const b=black(m),x=b?i*u-u*.3:i*u,wd=b?u*.6:u;geo[m]=[x/100,wd/100];if(!b)i++;
-    h+=`<div class="k ${b?'b':'w'}" data-m="${m}" style="left:${x}%;width:${wd}%"><small>${kb[m]||''}</small><b>${b&&w<700?'':nm(m)}</b></div>`}
+  const u=100/whites;let i=0,h='';
+  for(let m=lo;m<=hi;m++){const b=black(m),x=b?i*u-u*.3:i*u,wd=b?u*.6:u;if(!b)i++;
+    h+=`<div class="k ${b?'b':'w'}" data-m="${m}" style="left:${x}%;width:${wd}%"><small>${kb[m]||''}</small><b>${b?'':nm(m)}</b></div>`}
   $('keys').innerHTML=h;els={};document.querySelectorAll('.k').forEach(e=>els[e.dataset.m]=e);marked=null;
 }
-const CODES={KeyA:60,KeyW:61,KeyS:62,KeyE:63,KeyD:64,KeyF:65,KeyT:66,KeyG:67,KeyY:68,KeyH:69,KeyU:70,KeyJ:71,KeyK:72,KeyO:73,KeyL:74,KeyP:75,Semicolon:76,Quote:77};
 const fold=m=>{while(m<lo)m+=12;while(m>hi)m-=12;return m};
-let marked=null;
 const mark=m=>{if(m===marked)return;els[marked]?.classList.remove('next');els[m]?.classList.add('next');marked=m};
 
 /* ---------- kappaleen kulku ---------- */
-let song,run=false,beat=0,idx=0,ci=0,good=0,bad=0,last=0,waited=false,hits=[],free=[];
-const pick=()=>{song=SONGS[$('song').value];stop()};
-function stop(){run=false;beat=-2;idx=0;ci=0;good=bad=0;hits=song.notes.map(()=>0);free=[];$('done').hidden=true;$('go').textContent='Aloita';$('prog').style.width=0;
-  $('go').hidden=mode==='free';document.querySelectorAll('#modes button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.m===mode));
-  $('status').textContent={demo:'Kuuntele ensin, miltä kappale kuulostaa.',wait:'Soita korostettu kosketin. Kappale odottaa sinua.',tempo:'Soita nuotti, kun se osuu viivaan.',free:'Soita mitä vain. Tunnistetut nuotit nousevat ylös.'}[mode];
-  mark(mode==='wait'?song.notes[0].m:null)}
-function start(){audio();stop();run=true;beat=mode==='wait'?-.5:-song.bar;$('go').textContent='Lopeta'}
-function finish(){run=false;$('go').textContent='Aloita';mark(null);if(mode==='demo'){stop();return}
-  const n=song.notes.length,p=mode==='tempo'?Math.round(good/n*100):Math.round(n/(n+bad)*100);
-  $('dt').textContent=p>=90?'Hienosti soitettu!':p>=60?'Hyvin menee!':'Kappale soitettu';
-  $('dp').textContent=mode==='tempo'?`Osuit ${good}/${n} nuottiin ajallaan.`+(p<60?' Kokeile hitaampaa tempoa.':''):bad?`Kaikki ${n} nuottia löytyivät, ohilyöntejä ${bad}.`:`Kaikki ${n} nuottia ilman ohilyöntejä.`;
-  $('done').hidden=false}
-const same=(a,b,src)=>src==='mic'&&$('oct').checked?(a-b)%12===0:a===b;
+let fview=0,song,run=false,paused=false,beat=0,idx=0,ci=0,good=0,bad=0,last=0,hits=[],ghosts=[],free=[],playing=false;
+const rate=()=>song.bpm*$('tempo').value/6000;
+function reset(){
+  run=false;paused=false;beat=mode==='wait'?-1.2:-song.bar;idx=0;ci=0;good=bad=0;hits=song.notes.map(()=>0);ghosts=[];
+  $('dn').hidden=$('pz').hidden=true;$('cd').textContent='';tip('');
+}
+function begin(i){
+  audio();if(i!==undefined){songI=i;save()}
+  playing=true;$('menu').hidden=true;
+  if(i==='free'){mode0=mode;mode='free';song=SONGS[0];reset();free=[];beat=0;fview=0;run=true}
+  else{song=SONGS[songI];reset();run=true}
+  layout();status();
+}
+let mode0=mode;
+function toMenu(){if(mode==='free')mode=mode0;run=false;playing=false;mark(null);$('dn').hidden=$('pz').hidden=true;$('menu').hidden=false;drawCards();tip('')}
+function finish(){
+  run=false;mark(null);if(mode==='demo'){$('say').textContent='Nyt sinun vuorosi!';setTimeout(()=>{if(!run&&mode==='demo'&&playing){mode='wait';drawSeg();save();begin()}},1400);return}
+  const n=song.notes.length,p=mode==='tempo'?good/n:n/(n+bad),st=p>=.9?3:p>=.65?2:1;
+  const k=songI+mode;best[k]=Math.max(best[k]||0,st);save();
+  $('stars').innerHTML=[0,1,2].map(i=>`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5l2.9 6 6.6.8-4.9 4.6 1.2 6.6L12 17.3l-5.8 3.2 1.2-6.6L2.5 9.3l6.6-.8z" fill="${i<st?'#f5b82e':'#e2d3c0'}"/></svg>`).join('');
+  $('stars').setAttribute('aria-label',st+' tähteä kolmesta');
+  $('dt').textContent=st===3?'Hienosti soitettu!':st===2?'Hyvin menee!':'Kappale soitettu!';
+  $('dp').textContent=mode==='tempo'?`Osuit ${good}/${n} nuottiin ajallaan.`+(st<2?' Kokeile hitaampaa tempoa.':''):bad?`Kaikki ${n} nuottia soitettu, ohilyöntejä ${bad}.`:`Kaikki ${n} nuottia ilman ohilyöntejä.`;
+  $('dn').hidden=false;
+}
+function status(){
+  const n=song.notes.length,d=mode==='free'?0:mode==='wait'?idx:hits.filter(Boolean).length;
+  $('say').textContent=mode==='free'?'Vapaa soitto':mode==='demo'?'Kuuntele, miten kappale menee':mode==='wait'?(idx<n?'Soita seuraavat nuotit':'Valmista!'):'Soita nuotit, kun ne osuvat viivaan';
+  $('bar').hidden=mode==='free';$('fill').style.width=(n?d/n*100:0)+'%';$('count').textContent=`${d}/${n}`;
+}
+const same=(a,b,src)=>src==='mic'?(a-b)%12===0:a===b;
 
-function input(m,down,src){
-  if(src==='mic'&&mode==='demo'&&run)return;
-  let shown=fold(m),id=src+m;
-  if(!down){const v=voices.get(id);if(v){v.v?.stop();voices.delete(id);if(![...voices.values()].some(o=>o.k===v.k))els[v.k]?.classList.remove('down','bad');if(v.f)v.f.end=performance.now()}return}
+let lastHit=[0,-9e9];
+function input(m,down,src,hit){
+  const id=src+m;let shown=fold(m);
+  if(!down){const v=voices.get(id);if(v){v.v?.stop();voices.delete(id);if(![...voices.values()].some(o=>o.k===v.k))els[v.k]?.classList.remove('down','bad')}return}
+  if(src==='mic'){$('heard').textContent=nm(m)}
+  if(!playing||paused||(src==='mic'&&mode==='demo'))return;
   let res='';
-  if(run&&mode==='wait'){
+  if(run&&mode==='wait'&&beat>-.6){
     const e=song.notes[idx];
-    if(e&&same(m,e.m,src)){res='ok';shown=e.m;hits[idx]=1;good++;idx++;waited=false}else{res='no';bad++}
-  }else if(run&&mode==='tempo'){
-    const spb=60/(song.bpm*$('tempo').value/100),b=beat-(src==='mic'?.09/spb:0);let bi=-1,bd=Math.max(.3/spb,.4);
+    if(e&&(hit||same(m,e.m,src))){lastHit=[e.m,performance.now()];res='ok';shown=fold(e.m);hits[idx]=1;good++;idx++}
+    else if(!e)return;
+    else if(src==='mic'&&(m-lastHit[0])%12===0&&performance.now()-lastHit[1]<700)return; /* edellisen sävelen jälkisointi */
+    else{res='no';bad++;ghosts.push({m:src==='mic'?nearOct(m,e?e.m:64):m,at:performance.now()})}
+  }else if(run&&mode==='tempo'&&beat>-.5){
+    const b=beat-(src==='mic'?.1*rate():0);let bi=-1,bd=Math.max(.3*rate(),.4);
     song.notes.forEach((e,i)=>{const d=Math.abs(e.t-b);if(!hits[i]&&same(m,e.m,src)&&d<bd){bd=d;bi=i}});
-    if(bi>=0){res='ok';hits[bi]=1;good++;shown=song.notes[bi].m}else res='no';
-  }
+    if(bi>=0){res='ok';hits[bi]=1;good++;shown=fold(song.notes[bi].m)}else{res='no';ghosts.push({m:src==='mic'?nearOct(m,song.notes[idx]?.m??64):m,at:performance.now()})}
+  }else if(mode==='free'){free.push({m:src==='mic'?nearOct(m,67):m,t:(free.at(-1)?.t??-1)+1});if(free.length>300)free.shift()}
   if(voices.has(id))input(m,false,src);
   let v=null;if(src!=='mic'){audio();if(mayPlay())v=tone(m)}
-  const f=mode==='free'?{k:shown,at:performance.now()}:null;if(f){free.push(f);if(free.length>200)free.shift()}
-  voices.set(id,{v,k:shown,f});
+  voices.set(id,{v,k:shown});
   els[shown]?.classList.remove('bad','down');els[shown]?.classList.add(res==='no'?'bad':'down');
-  heard(m,res);
+  status();
 }
-function heard(m,res){
-  const o=Math.floor(m/12)-1;$('heard').textContent=nm(m)+o;
-  const s=document.createElement('span');s.className=res;s.textContent=nm(m);$('log').append(s);while($('log').children.length>24)$('log').firstChild.remove();
-}
+/* Mikki voi kuulla sävelen eri oktaavissa: näytetään se lähimpänä odotettua. */
+const nearOct=(m,ref)=>{while(m-ref>6)m-=12;while(ref-m>6)m+=12;return m};
 
-/* ---------- piirto ---------- */
-const cv=$('roll'),cx=cv.getContext('2d');
+/* ---------- nuottiviivasto ---------- */
+const cv=$('staff'),cx=cv.getContext('2d');
+const G={clef:'\uE050',whole:'\uE0A2',half:'\uE0A3',black:'\uE0A4',f8u:'\uE240',f8d:'\uE241',f16u:'\uE242',f16d:'\uE243',flat:'\uE260',nat:'\uE261',sharp:'\uE262',dot:'\uE1E7'};
+const tsig=n=>String(n).split('').map(c=>String.fromCharCode(0xE080+ +c)).join('');
+/* sävelluokka -> [kirjain 0–6 (C..H), etumerkki] suomalaisittain: Es ja B alennettuina, muut ylennettyinä */
+const SPELL=[[0,0],[0,1],[1,0],[2,-1],[2,0],[3,0],[3,1],[4,0],[4,1],[5,0],[6,-1],[6,0]];
+const pos=m=>{const pc=(m%12+12)%12,o=Math.floor(m/12)-1,[l,a]=SPELL[pc];return{d:o*7+l,a,l}};
+let fontOK=false;document.fonts.load('40px Bravura').then(()=>fontOK=true).catch(()=>{});
 function draw(now){
   const W=cv.clientWidth,H=cv.clientHeight,r=Math.min(devicePixelRatio||1,2);
   if(cv.width!==Math.round(W*r)||cv.height!==Math.round(H*r)){cv.width=Math.round(W*r);cv.height=Math.round(H*r)}
-  cx.setTransform(r,0,0,r,0,0);cx.clearRect(0,0,W,H);
-  cx.fillStyle='#ffffff0a';for(let m=lo;m<=hi;m++)if(black(m))cx.fillRect(geo[m][0]*W,0,geo[m][1]*W,H);
-  cx.textAlign='center';cx.font='700 15px Figtree,system-ui,sans-serif';
-  if(mode==='free'){for(const f of free){const[x,w]=geo[f.k]||[];if(x===undefined)continue;const y1=H-(now-f.at)*.11,y2=H-(now-(f.end||now))*.11;if(y2<0)continue;cx.fillStyle='#62e6c4';box(x*W+2,y1,w*W-4,Math.max(y2-y1,6))}return}
-  const line=H-26,px=Math.max(42,H/7);
-  cx.fillStyle='#fff4e033';for(let b=Math.ceil(beat);b<beat+9;b++){const o=song.t==='Paljon onnea'?1:0;if((b-o)%song.bar===0)cx.fillRect(0,line-(b-beat)*px,W,1)}
-  cx.fillStyle='#62e6c4';cx.fillRect(0,line,W,3);
-  song.notes.forEach((e,i)=>{const y=line-(e.t-beat)*px,h=e.d*px-5;if(y<-5||y-h>H)return;const[x,w]=geo[e.m];
-    cx.fillStyle=hits[i]===1?'#62e6c4':hits[i]===2?'#8a4a45':i===idx&&mode!=='demo'?'#ff7f9b':'#fff4e0';box(x*W+2,y-h,w*W-4,h);
-    if($('names').checked&&w*W>17){cx.fillStyle='#1b0f12';cx.fillText(nm(e.m),(x+w/2)*W,y-8)}});
+  cx.setTransform(r,0,0,r,0,0);cx.clearRect(0,0,W,H);if(!song)return;
+  const sp=Math.max(10,Math.min(22,H/12,W/30)),mid=H*.47,bot=mid+2*sp,yd=d=>bot-(d-30)*sp/2;
+  const ink='#fff6e6',dim='#fff6e680',key=song.key==='F'?{6:-1}:{};
+  const left=sp*1.2,clefW=sp*3.2,ks=song.key==='F'?sp*1.3:0,startX=left+clefW+ks+sp*2.6;
+  const playX=mode==='free'?Math.max(startX+sp*4,W*.72):Math.max(startX+sp*3,Math.min(W*.32,startX+sp*9));
+  const U=t=>{if(mode==='free')return t*3.4;const k=song.U;if(t<=k[0][0])return(t-k[0][0])*5.2;for(let i=1;i<k.length;i++)if(t<=k[i][0])return k[i-1][1]+(k[i][1]-k[i-1][1])*(t-k[i-1][0])/(k[i][0]-k[i-1][0]);return k.at(-1)[1]+(t-k.at(-1)[0])*5.2};
+  const ub=mode==='free'?U(fview):U(beat),X=t=>playX+(U(t)-ub)*sp;
+  cx.font=`${sp*4}px Bravura`;cx.textBaseline='alphabetic';cx.textAlign='left';
+  /* viivat */
+  cx.fillStyle=ink;for(let i=0;i<5;i++)cx.fillRect(left,bot-i*sp-.75,W-left*2,1.5);
+  cx.fillRect(left,bot-4*sp,2,4*sp);cx.fillRect(W-left-2,bot-4*sp,2,4*sp);
+  /* tahtiviivat ja tahtinumerot (piirretään ensin, jotta ne jäävät nuottien alle) */
+  cx.save();cx.beginPath();cx.rect(startX-sp*.4,0,W-startX-left+sp*.4,H);cx.clip();
+  if(mode!=='free'){
+    cx.font=`700 ${Math.round(sp*1.1)}px Figtree,system-ui,sans-serif`;cx.textAlign='center';
+    for(let b=song.pick,n=1;b<=song.len+.01;b+=song.bar,n++){const x=X(b)-sp*1.05;if(x<startX-sp||x>W)continue;cx.fillStyle=ink;cx.fillRect(x,bot-4*sp,1.5,4*sp);if(b<song.len-.01){cx.fillStyle=dim;cx.fillText(n,x+sp*1.6,bot-4*sp-sp*1.4)}}
+    const xe=X(song.len)-sp*.8;if(xe<W){cx.fillStyle=ink;cx.fillRect(xe+sp*.4,bot-4*sp,sp*.45,4*sp)}
+    cx.textAlign='left';
+  }
+  /* soittokohta */
+  if(mode==='tempo'||mode==='demo'){cx.fillStyle='rgba(255,246,230,.13)';cx.fillRect(playX-sp*.9,bot-6.5*sp,sp*2.9,9*sp);cx.fillStyle='#5fe6c2';cx.fillRect(playX+sp*.59-1.5,bot-6.5*sp,3,9*sp)}
+  cx.font=`${sp*4}px Bravura`;
+  const list=mode==='free'?free.map(f=>({t:f.t,m:f.m,d:1,st:1})):song.notes.map((e,i)=>({t:e.t,m:e.m,d:e.d,st:hits[i],cur:i===idx&&mode!=='demo'&&run}));
+  for(const e of list){const x=X(e.t);if(x<startX-sp*3||x>W+sp*2)continue;note(e,x,yd,sp,key,now)}
+  /* väärät sävelet haamuina */
+  ghosts=ghosts.filter(g=>now-g.at<800);
+  for(const g of ghosts){cx.globalAlpha=1-(now-g.at)/800;note({m:g.m,d:1,ghost:1},playX+sp*2.2,yd,sp,key,now);cx.globalAlpha=1}
+  cx.restore();
+  /* nuottiavain, etumerkintä ja tahtiosoitus: niiden alle valuvat nuotit peitetään */
+  const gr=cx.createLinearGradient(0,0,startX,0);gr.addColorStop(0,'rgba(140,22,58,1)');gr.addColorStop(.85,'rgba(150,26,64,1)');gr.addColorStop(1,'rgba(150,26,64,0)');
+  if(!fontOK){cx.fillStyle=ink;cx.font=`700 ${sp*2}px Figtree,system-ui,sans-serif`;cx.fillText('G',left+sp*.5,bot-sp);return}
+  cx.fillStyle=ink;cx.fillText(G.clef,left+sp*.6,bot-sp);
+  if(song.key==='F'&&mode!=='free')cx.fillText(G.flat,left+clefW,yd(34));
+  if(mode!=='free'){cx.fillText(tsig(song.bar),left+clefW+ks+sp*.2,bot-3*sp);cx.fillText(tsig(4),left+clefW+ks+sp*.2,bot-sp)}
 }
-function box(x,y,w,h){cx.beginPath();cx.roundRect?cx.roundRect(x,y,w,h,Math.min(6,h/2)):cx.rect(x,y,w,h);cx.fill()}
+function note(e,x,yd,sp,key,now){
+  const{d,a,l}=pos(e.m),y=yd(d),up=d<34,nw=sp*1.18;
+  const col=e.ghost?'#ff9478':e.st===1?'#5fe6c2':e.st===2?'#ffb0a0':'#fff6e6';
+  /* apuviivat */
+  cx.fillStyle='#fff6e6';for(let q=28;q>=d;q-=2)cx.fillRect(x-sp*.4,yd(q)-.75,nw+sp*.8,1.5);for(let q=40;q<=d;q+=2)cx.fillRect(x-sp*.4,yd(q)-.75,nw+sp*.8,1.5);
+  if(e.cur){const p=.5+.5*Math.sin(now/180);cx.fillStyle='rgba(255,246,230,.2)';cx.strokeStyle='#5fe6c2';cx.lineWidth=Math.max(2,sp*.18);cx.beginPath();cx.arc(x+nw/2,y,sp*(1.55+.2*p),0,7);cx.fill();cx.stroke()}
+  cx.fillStyle=e.cur?'#5fe6c2':col;
+  const ka=key[l]||0;if(a!==ka)cx.fillText(a>0?G.sharp:a<0?G.flat:G.nat,x-sp*1.35,y);
+  const dur=e.d,head=dur>=4?G.whole:dur>=2?G.half:G.black;
+  if(!fontOK){cx.beginPath();cx.ellipse(x+nw/2,y,nw/2,sp*.45,-.35,0,7);cx.fill()}else cx.fillText(head,x,y);
+  if(dur<4){const sx=up?x+nw-sp*.06:x+sp*.06,len=sp*3.4;cx.fillRect(sx-.8,up?y-len:y,1.6,len);
+    const fl=dur===.5||dur===.75?(up?G.f8u:G.f8d):dur===.25?(up?G.f16u:G.f16d):null;if(fl&&fontOK)cx.fillText(fl,sx-.8,up?y-len:y+len)}
+  if([1.5,3,.75].includes(dur)&&fontOK)cx.fillText(G.dot,x+nw+sp*.3,d%2===0?y-sp*.5:y);
+  if($('names').checked&&!e.ghost){cx.save();cx.font=`700 ${Math.round(sp*.95)}px Figtree,system-ui,sans-serif`;cx.textAlign='center';cx.fillStyle=e.cur?'#5fe6c2':e.st===1?'#5fe6c2':'#fff6e6b0';cx.fillText(nm(e.m),x+nw/2,yd(22)+sp*.4);cx.restore()}
+}
 
+/* ---------- pääsilmukka ---------- */
 function tick(now){
-  const dt=Math.min((now-last)/1000,.1);last=now;if(micOn)listen(now/1000);
-  if(run){
-    const rate=song.bpm*$('tempo').value/6000,prev=beat;
-    if(mode==='wait'){
-      const lim=idx<song.notes.length?song.notes[idx].t:song.len,done=idx?song.notes[idx-1].t:-9;
-      beat=Math.min(lim,Math.max(beat+rate*dt,beat<done?beat+(done-beat)*Math.min(1,dt*12):-9));
-      if(idx<song.notes.length)$('status').textContent=`Soita ${nm(song.notes[idx].m)}`;
-      mark(song.notes[idx]?.m??null);
+  const dt=Math.min((now-last)/1000,.1);last=now;if(micOn&&mc)listen();
+  if(run&&!paused){
+    const rt=rate(),prev=beat;
+    if(mode==='free'){const tg=free.at(-1)?.t??0;fview+=(tg-fview)*Math.min(1,dt*10)}
+    else if(mode==='wait'){
+      const lim=idx<song.notes.length?song.notes[idx].t:song.len;
+      beat=beat<lim?Math.min(lim,beat+Math.max(rt*dt*1.4,(lim-beat)*Math.min(1,dt*9))):lim;
+      mark(song.notes[idx]?fold(song.notes[idx].m):null);if(idx>=song.notes.length&&beat>=song.len-.01)finish();
     }else{
-      beat+=rate*dt;
-      if(beat<0){$('status').textContent=String(Math.ceil(-beat));if(Math.floor(prev)!==Math.floor(beat)&&mayPlay())tone(96,.06,.05)}
-      else $('status').textContent=mode==='tempo'?`Osumat ${good}`:'';
-      if(mode==='demo')while(idx<song.notes.length&&song.notes[idx].t<=beat){const e=song.notes[idx];hits[idx++]=1;tone(e.m,.3,e.d/rate*.92);const k=els[e.m];k?.classList.add('down');setTimeout(()=>k?.classList.remove('down'),e.d/rate*850)}
-      else{const late=Math.max(.3*rate,.4)+.09*rate;song.notes.forEach((e,i)=>{if(!hits[i]&&beat-e.t>late)hits[i]=2});idx=hits.indexOf(0);if(idx<0)idx=song.notes.length;mark(song.notes[idx]?.m??null)}
+      beat+=rt*dt;
+      if(beat<0){const c=String(Math.ceil(-beat));if($('cd').textContent!==c){$('cd').textContent=c;if(mayPlay())tone(96,.06,.05)}}else if($('cd').textContent)$('cd').textContent='';
+      if(mode==='demo')while(idx<song.notes.length&&song.notes[idx].t<=beat){const e=song.notes[idx];hits[idx++]=1;tone(e.m,.3,e.d/rt*.92);const k=els[fold(e.m)];k?.classList.add('down');setTimeout(()=>k?.classList.remove('down'),e.d/rt*850);status()}
+      else{const late=Math.max(.3*rt,.4)+.1*rt;let ch=false;song.notes.forEach((e,i)=>{if(!hits[i]&&beat-e.t>late){hits[i]=2;ch=true}});idx=hits.indexOf(0);if(idx<0)idx=song.notes.length;mark(song.notes[idx]?fold(song.notes[idx].m):null);if(ch)status()}
+      if(beat>=song.len+.5)finish();
     }
-    if($('acc').checked&&mayPlay())while(ci<song.ch.length&&song.ch[ci].t<=beat&&(mode!=='wait'||idx>song.notes.findIndex(n=>n.t>=song.ch[ci].t))){const c=song.ch[ci++];if(c.r!==null)for(const k of[0,7,12])tone(c.r+k,.085,c.d/rate*.95)}
-    $('prog').style.width=Math.max(0,beat/song.len*100)+'%';
-    if(beat>=song.len)finish();
+    if(mode!=='free'&&$('acc').checked&&mayPlay())while(ci<song.ch.length&&song.ch[ci].t<=beat&&(mode!=='wait'||idx>song.notes.findIndex(n=>n.t>=song.ch[ci].t))){const c=song.ch[ci++];if(c.r!==null)for(const k of[0,7,12])tone(c.r+k,.085,c.d/rt*.95)}
   }
   draw(now);requestAnimationFrame(tick);
 }
 
-/* Näyttö pysyy päällä, kun kappale tai kuuntelu on käynnissä. */
+/* ---------- valikko ---------- */
+function drawSeg(){document.querySelectorAll('#modes button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.m===mode))}
+function mini(s){const ns=s.notes.slice(0,9),lo=Math.min(...ns.map(e=>e.m)),hi=Math.max(...ns.map(e=>e.m));
+  return `<svg viewBox="0 0 180 30" preserveAspectRatio="none" aria-hidden="true">${[6,12,18,24].map(y=>`<line x1="0" x2="180" y1="${y}" y2="${y}" stroke="#d9c7b5" stroke-width="1"/>`).join('')}${ns.map((e,i)=>`<ellipse cx="${10+i*19}" cy="${24-(pos(e.m).d-pos(lo).d)*(18/Math.max(4,pos(hi).d-pos(lo).d))}" rx="5" ry="3.8" fill="#b52352"/>`).join('')}</svg>`}
+function drawCards(){
+  const st=n=>'★★★'.slice(0,n)+'☆☆☆'.slice(n);
+  $('songs').innerHTML=SONGS.map((s,i)=>`<button class="song" data-i="${i}"><b>${s.t}</b>${mini(s)}<span>${s.notes.length} nuottia · ${s.key==='F'?'F-duuri':'C-duuri'}${best[i+mode]?' · '+st(best[i+mode]):''}</span></button>`).join('')+
+   `<button class="song free" data-i="free"><b>Vapaa soitto</b><span>Soita mitä vain. Kuullut nuotit ilmestyvät viivastolle.</span></button>`;
+}
+$('songs').onclick=e=>{const b=e.target.closest('.song');if(b)begin(b.dataset.i==='free'?'free':+b.dataset.i)};
+$('modes').onclick=e=>{const m=e.target.dataset.m;if(m){mode=m;drawSeg();drawCards();save()}};
+$('pause').onclick=()=>{if(!playing)return;if(mode==='free'){toMenu();return}paused=true;$('pz').hidden=false};
+$('resume').onclick=()=>{paused=false;$('pz').hidden=true;last=performance.now()};
+$('restart').onclick=()=>begin();$('again').onclick=()=>begin();
+$('pzmenu').onclick=$('dnmenu').onclick=toMenu;
+for(const f of FIELDS)$(f).addEventListener('input',()=>{apply();save()});
+
+/* ---------- mikrofoni ---------- */
+let micOn=false,stream,an,buf,src,mc,t0=0,sil=0,plain=false;
+function expect(){
+  if(!run||paused)return[];
+  if(mode==='wait')return song.notes[idx]?[song.notes[idx].m]:[];
+  if(mode!=='tempo')return[];
+  const w=Math.max(.3*rate(),.4),b=beat-.1*rate();
+  return[...new Set(song.notes.filter((e,i)=>!hits[i]&&Math.abs(e.t-b)<w).map(e=>e.m))];
+}
+let ringT=0;
+function listen(){
+  if(mc.state!=='running'){mc.resume();return}
+  const t=mc.currentTime;if(!t0)t0=t;
+  an.getFloatTimeDomainData(buf);
+  let pk=0;for(let i=buf.length-1024;i<buf.length;i++)pk=Math.max(pk,Math.abs(buf[i]));
+  if(pk>1e-6)sil=t;
+  else if(t-Math.max(sil,t0)>2.5){sil=t;
+    if(!plain){plain=true;micOpen().catch(()=>micOff())} /* jotkin laitteet vaativat oletusasetukset */
+    else{micmsg('Mikrofonista ei tule ääntä. Tarkista, ettei mikki ole mykistetty tai toisen sovelluksen käytössä.');tip('Mikrofonista ei tule ääntä.')}return}
+  if(t-t0<.5)return; /* laitteen käynnistysnapsahdus */
+  det.expected=expect();const n0=det.lastOn,r=det.process(buf,mc.sampleRate,t);
+  const lv=Math.max(0,Math.min(1,Math.log10(r.rms/(r.gate*.6)+1e-9)/2.2));
+  $('meter').firstChild.style.transform=`scaleX(${lv})`;
+  if(det.lastOn!==n0)ringT=t;const ring=$('micdot').lastChild,a=Math.max(0,1-(t-ringT)/.4);ring.style.opacity=a;ring.style.transform=`scale(${1.05+.35*(1-a)})`;
+}
+async function micOpen(){
+  stream?.getTracks().forEach(t=>{t.onended=null;t.stop()});src?.disconnect();
+  try{if(navigator.audioSession)navigator.audioSession.type='play-and-record'}catch(e){}
+  const want=$('dev').value||store.dev,a=plain?{}:{echoCancellation:false,noiseSuppression:false,autoGainControl:false};if(want)a.deviceId={ideal:want};
+  stream=await navigator.mediaDevices.getUserMedia({audio:Object.keys(a).length?a:true});
+  /* Oma äänikonteksti vasta luvan jälkeen: iPad vaihtaa näytetaajuutta, kun mikki avataan. */
+  if(mc)mc.close();mc=new(window.AudioContext||window.webkitAudioContext)();await Promise.race([mc.resume(),new Promise(r=>setTimeout(r,600))]);
+  src=mc.createMediaStreamSource(stream);an=mc.createAnalyser();an.fftSize=8192;buf=new Float32Array(8192);
+  /* Safari käsittelee äänen vain, jos ketju päättyy kaiuttimeen; voimakkuus on nolla. */
+  const g=mc.createGain();g.gain.value=0;src.connect(an);an.connect(g);g.connect(mc.destination);
+  det.reset();t0=sil=0;micOn=true;stream.getTracks()[0].onended=()=>{micOff();micmsg('Mikrofoni katkesi. Paina Kuuntele pianoa uudelleen.')};
+  const l=(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==='audioinput'&&d.deviceId),id=stream.getTracks()[0].getSettings().deviceId;
+  $('dev').replaceChildren(...l.map((d,i)=>new Option(d.label||'Mikrofoni '+(i+1),d.deviceId,false,d.deviceId===id)));$('dev').hidden=l.length<2;
+  micUI();
+}
+function micUI(){
+  $('mic').setAttribute('aria-pressed',micOn);$('mic').textContent=micOn?'Lopeta kuuntelu':'Kuuntele pianoa';
+  $('micdot').classList.toggle('on',micOn);$('micdot').setAttribute('aria-label',micOn?'Mikrofoni päällä':'Mikrofoni pois');
+  if(!micOn){$('meter').firstChild.style.transform='scaleX(0)';$('heard').textContent='–'}
+}
+function micOff(){micOn=false;stream?.getTracks().forEach(t=>{t.onended=null;t.stop()});src?.disconnect();mc?.close();mc=null;try{if(navigator.audioSession)navigator.audioSession.type='auto'}catch(e){}
+  if(det.cur!==null)input(det.cur,false,'mic');det.reset();$('dev').hidden=true;micUI()}
+$('dev').onchange=()=>{store.dev=$('dev').value;save();$('dev').blur();plain=false;micOpen().catch(()=>{micOff();micmsg('Valittua mikrofonia ei saatu käyttöön.')})};
+async function micToggle(){
+  if(micOn){micOff();micmsg('Mikrofoni on pois. Voit soittaa myös näytön koskettimilla tai MIDI-koskettimistolla.');return}
+  audio();$('mic').disabled=true;
+  try{
+    if(!navigator.mediaDevices?.getUserMedia)throw{name:'none'};
+    plain=false;await micOpen();
+    micmsg($('phones').checked?'Kuuntelen. Soita pianolla, niin kuultu sävel näkyy tässä.':'Kuuntelen. Sovelluksen omat äänet ovat pois, jotta mikki kuulee vain pianon. Soita, niin kuultu sävel näkyy tässä.');
+  }catch(e){if(micOn)micOff();const t=self!==top?'Esikatselu estää mikrofonin. Avaa sovellus omassa osoitteessaan.':!isSecureContext?'Mikrofoni vaatii https-osoitteen.':e.name==='NotFoundError'?'Mikrofonia ei löytynyt.':e.name==='NotAllowedError'?'Selain ei saanut lupaa mikrofoniin. Salli se selaimen sivustoasetuksista ja yritä uudelleen.':'Mikrofonia ei saatu käyttöön. Sulje muut mikkiä käyttävät sovellukset ja yritä uudelleen.';micmsg(t);if(playing)tip(t)}
+  $('mic').disabled=false;
+}
+$('mic').onclick=micToggle;$('micdot').onclick=micToggle;
+/* ---------- MIDI ---------- */
+$('midi').onclick=async()=>{
+  try{const a=await navigator.requestMIDIAccess();
+    const hook=()=>{const l=[...a.inputs.values()];l.forEach(i=>i.onmidimessage=({data:[s,m,v]})=>{const c=s&240;if(c===144&&v)input(m,true,'midi');else if(c===128||c===144)input(m,false,'midi')});
+      $('midi').setAttribute('aria-pressed',!!l.length);$('midi').textContent=l.length?'MIDI yhdistetty':'Yhdistä MIDI';micmsg(l.length?'Yhdistetty: '+l.map(i=>i.name).join(', '):'MIDI-laitetta ei näy. Kytke koskettimisto, niin se yhdistyy itsestään.')};
+    a.onstatechange=hook;hook();
+  }catch(e){micmsg('Tämä selain ei tue MIDI-laitteita. Kokeile Chromea tai Edgeä, tai käytä mikrofonia.')}
+};
+/* ---------- koko näyttö ---------- */
+const root=document.documentElement,fsEl=()=>document.fullscreenElement||document.webkitFullscreenElement,fsGo=root.requestFullscreen||root.webkitRequestFullscreen;
+const standalone=matchMedia('(display-mode:standalone)').matches||navigator.standalone===true;
+document.querySelectorAll('.fsb').forEach(b=>{if(!fsGo||standalone)b.hidden=true;b.onclick=async()=>{try{await(fsEl()?(document.exitFullscreen||document.webkitExitFullscreen).call(document):fsGo.call(root))}catch(e){micmsg('Selain ei sallinut koko näyttöä. Lisää sovellus aloitusnäyttöön, niin se avautuu koko ruudulle.')}}});
+const fsShow=()=>{const f=!!fsEl(),t=f?'Poistu koko näytöstä':'Koko näyttö';document.querySelectorAll('.fsb').forEach(b=>{b.setAttribute('aria-label',t);b.title=t;b.querySelector('.fp').setAttribute('d',f?'M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5':'M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5')})};
+document.addEventListener('fullscreenchange',fsShow);document.addEventListener('webkitfullscreenchange',fsShow);
+/* Näyttö pysyy päällä, kun soitetaan tai kuunnellaan. */
 let lock=null,asking=false;
 async function awake(){
-  const want=(run||micOn)&&document.visibilityState==='visible';
+  const want=(playing||micOn)&&document.visibilityState==='visible';
   if(!want){lock?.release();lock=null;return}
   if(asking||(lock&&!lock.released)||!navigator.wakeLock)return;
   asking=true;try{lock=await navigator.wakeLock.request('screen')}catch(e){}asking=false;
 }
 setInterval(awake,2000);
-document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&ac&&ac.state!=='running')ac.resume();awake()});
-
-/* ---------- mikrofoni ---------- */
-let micOn=false,stream,an,buf,src;
-function listen(t){
-  an.getFloatTimeDomainData(buf);const r=det.process(buf,ac.sampleRate,t);
-  $('meter').firstChild.style.transform=`scaleX(${Math.min(1,Math.sqrt(r.rms*4))})`;
-  $('cents').textContent=r.midi===null?(r.rms<det.gate?'Kuuntelen':'Epäselvä ääni'):Math.abs(r.cents)<=12?'Vireessä':(r.cents>0?'+':'−')+Math.abs(r.cents)+' senttiä';
-}
-function micOff(){micOn=false;stream?.getTracks().forEach(t=>t.stop());src?.disconnect();if(det.cur!==null)input(det.cur,false,'mic');det.reset();$('mic').setAttribute('aria-pressed',false);$('mic').textContent='Kuuntele pianoa';$('cents').textContent='Mikki pois';$('meter').firstChild.style.transform='scaleX(0)'}
-$('mic').onclick=async()=>{
-  if(micOn){micOff();say('');return}
-  audio();
-  try{
-    if(!navigator.mediaDevices?.getUserMedia)throw{name:'none'};
-    stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
-    src=ac.createMediaStreamSource(stream);an=ac.createAnalyser();an.fftSize=4096;buf=new Float32Array(4096);src.connect(an);det.reset();micOn=true;
-    stream.getTracks()[0].onended=micOff;
-    $('mic').setAttribute('aria-pressed',true);$('mic').textContent='Lopeta kuuntelu';
-    say($('phones').checked?'':'Kuuntelen. Soita yksi sävel kerrallaan. Sovelluksen omat äänet ovat pois, jotta mikki kuulee vain sinut.');
-  }catch(e){say(self!==top?'Esikatselu estää mikrofonin. Lataa tiedosto ja avaa se selaimessa, esimerkiksi Chromessa.':e.name==='NotFoundError'?'Mikrofonia ei löytynyt. Tarkista, että se on kytketty.':e.name==='NotAllowedError'?'Selain ei saanut lupaa mikrofoniin. Salli se osoiterivin kuvakkeesta ja yritä uudelleen.':'Mikrofonia ei saatu käyttöön tässä selaimessa. Kokeile Chromea tietokoneella.')}
-};
-/* ---------- MIDI ---------- */
-$('midi').onclick=async()=>{
-  try{const a=await navigator.requestMIDIAccess();
-    const hook=()=>{const l=[...a.inputs.values()];l.forEach(i=>i.onmidimessage=({data:[s,m,v]})=>{const c=s&240;if(c===144&&v)input(m,true,'midi');else if(c===128||c===144)input(m,false,'midi')});
-      $('midi').setAttribute('aria-pressed',!!l.length);$('midi').textContent=l.length?'MIDI yhdistetty':'Yhdistä MIDI';say(l.length?'Yhdistetty: '+l.map(i=>i.name).join(', '):'MIDI-laitetta ei näy. Kytke koskettimisto, niin se yhdistyy itsestään.')};
-    a.onstatechange=hook;hook();
-  }catch(e){say(self!==top?'Esikatselu estää MIDI-laitteet. Lataa tiedosto ja avaa se selaimessa.':'Selain ei anna käyttää MIDI-laitteita. Kokeile Chromea tai Edgeä.')}
-};
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){if(ac&&ac.state!=='running')ac.resume()}else if(run&&mode!=='free'&&!paused&&playing){paused=true;$('pz').hidden=false}awake()});
 
 /* ---------- ohjaus ---------- */
 const ptr=new Map(),K=$('keys');
@@ -336,16 +599,14 @@ const at=e=>{const k=document.elementFromPoint(e.clientX,e.clientY)?.closest?.('
 K.onpointerdown=e=>{const m=at(e);if(m===null)return;e.preventDefault();K.setPointerCapture(e.pointerId);ptr.set(e.pointerId,m);input(m,true,'p'+e.pointerId+'-')};
 K.onpointermove=e=>{if(!ptr.has(e.pointerId))return;const m=at(e),o=ptr.get(e.pointerId);if(m!==o){if(o!==null)input(o,false,'p'+e.pointerId+'-');ptr.set(e.pointerId,m);if(m!==null)input(m,true,'p'+e.pointerId+'-')}};
 K.onpointerup=K.onpointercancel=e=>{const m=ptr.get(e.pointerId);if(m!=null)input(m,false,'p'+e.pointerId+'-');ptr.delete(e.pointerId)};
-addEventListener('keydown',e=>{if(e.ctrlKey||e.metaKey||e.altKey||e.target.tagName==='SELECT')return;const m=CODES[e.code];if(m){e.preventDefault();if(!e.repeat)input(m,true,'kb')}else if(e.code==='Space'&&!/BUTTON|INPUT/.test(e.target.tagName)){e.preventDefault();if(mode!=='free'&&!e.repeat)$('go').click()}});
+addEventListener('keydown',e=>{if(e.ctrlKey||e.metaKey||e.altKey||/SELECT|INPUT/.test(e.target.tagName))return;const m=CODES[e.code];if(m&&playing){e.preventDefault();if(!e.repeat)input(m,true,'kb')}else if(e.code==='Escape'&&playing){$('pz').hidden?$('pause').click():$('resume').click()}});
 addEventListener('keyup',e=>{const m=CODES[e.code];if(m)input(m,false,'kb')});
-addEventListener('blur',()=>{for(const[id,v]of[...voices])if(!id.startsWith('mic')){v.v?.stop();if(v.f)v.f.end=performance.now();els[v.k]?.classList.remove('down','bad');voices.delete(id)}});
-$('go').onclick=()=>run?stop():start();$('again').onclick=start;
-$('modes').onclick=e=>{const m=e.target.dataset.m;if(m){mode=m;stop();save()}};
-$('song').onchange=()=>{pick();$('song').blur();save()};
-for(const f of FIELDS)if(f!=='song')$(f).addEventListener('input',()=>{apply();save()});
-const ro=new ResizeObserver(()=>{layout();if(!run)mark(mode==='wait'?song.notes[0].m:null)});
-apply();pick();layout();stop();ro.observe(K);
-if(self!==top)say('Tämä on esikatselu. Lataa tiedosto ja avaa se selaimessa, niin mikrofoni toimii.');
+addEventListener('blur',()=>{for(const[id,v]of[...voices])if(!id.startsWith('mic')){v.v?.stop();els[v.k]?.classList.remove('down','bad');voices.delete(id)}});
+new ResizeObserver(()=>{layout();marked=null}).observe(K);
+
+window.pianokaveri={tila:()=>({good,bad,idx,beat,mode,ghosts:ghosts.length})};
+apply();drawSeg();drawCards();song=SONGS[songI];reset();layout();status();
+if(self!==top)micmsg('Tämä on esikatselu. Avaa sovellus omassa osoitteessaan, niin mikrofoni toimii.');
 requestAnimationFrame(t=>{last=t;tick(t)});
 }
 </script>
